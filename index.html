@@ -1,7 +1,6 @@
 <!DOCTYPE html>
 <html lang="th">
 <head>
-<base target="_top">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>ระบบบริหารยานพาหนะและยืม-คืนอุปกรณ์</title>
@@ -9,6 +8,10 @@
 <link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="js/seed.js"></script>
+<script src="js/engine.js"></script>
 <style>
 /* ===== Design tokens: ชุดสีและสไตล์แบบ naraflood.com / EOC =====
    พื้นเทาหินอุ่น การ์ดขาวไม่มีเงา หมึกเกือบดำ ปุ่มหลักเป็นก้อนดำ
@@ -225,6 +228,9 @@ td.act .btns{flex-wrap:nowrap}
   .scrim{align-items:flex-end;padding:0}
   .modal{border-radius:24px 24px 0 0}
 }
+#demoBar{position:fixed;left:0;right:0;top:0;height:30px;line-height:30px;z-index:300;background:var(--brand-yellow);color:var(--ink);font-size:13px;text-align:center;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 10px}
+body.demo{padding-top:30px} body.demo .side{top:30px} body.demo .top{top:30px} body.demo #login{min-height:calc(100% - 30px)}
+@media print{#demoBar{display:none}}
 @media print{.side,.top,.tabbar,.toolbar .btn,.act{display:none!important}.main{margin:0}}
 </style>
 </head>
@@ -278,23 +284,13 @@ td.act .btns{flex-wrap:nowrap}
    ส่วนติดต่อเซิร์ฟเวอร์
    ===================================================================== */
 const store = { get: k => { try { return sessionStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch (e) { } }, del: k => { try { sessionStorage.removeItem(k); } catch (e) { } } };
-const S = { token: store.get('vms_token') || '', user: null, T: {}, flow: [], inspect: [], page: 'dashboard', ui: {} };
+const S = { user: null, T: {}, flow: [], inspect: [], page: 'dashboard', ui: {} };
 
-function gs(fn, ...args) {
-  return new Promise((res, rej) => {
-    google.script.run.withSuccessHandler(res).withFailureHandler(e => rej(e && e.message ? e : new Error(String(e))))[fn](...args);
-  });
-}
 async function call(action, p, silent) {
   if (!silent) loading(true);
-  try {
-    const r = await gs('api', S.token, action, p || {});
-    if (!r.ok) {
-      if (r.expired) { toast('หมดเวลาการใช้งาน กรุณาเข้าสู่ระบบใหม่', true); doLogoutLocal(); }
-      throw new Error(r.msg);
-    }
-    return r.data;
-  } finally { if (!silent) loading(false); }
+  try { return await API.call(action, p || {}); }
+  catch (e) { if (e.expired) { toast('หมดเวลาการใช้งาน กรุณาเข้าสู่ระบบใหม่', true); doLogoutLocal(); } throw e; }
+  finally { if (!silent) loading(false); }
 }
 
 /* =====================================================================
@@ -1005,40 +1001,31 @@ PAGES.audit = () => compose([crud({
 
 /* ---------- 16. ตั้งค่าระบบ ---------- */
 PAGES.settings = () => {
-  const ST = T('settings');
+  const ST = T('settings'), demo = API.mode === 'demo';
   const html = `<div class="grid g2">
     <div class="card"><h2>⚙️ ค่าระบบ</h2><form id="stForm" class="form" style="grid-template-columns:1fr">
       ${ST.map(s => `<div class="f"><label>${esc(s['คำอธิบาย'] || s.Key)}</label>${s.Key === 'LINE_NOTIFY_ON' ? `<select name="${esc(s.Key)}"><option value="true"${s.Value === 'true' ? ' selected' : ''}>เปิด</option><option value="false"${s.Value !== 'true' ? ' selected' : ''}>ปิด</option></select>` : `<input name="${esc(s.Key)}" value="${esc(s.Value)}">`}<div class="hint">${esc(s.Key)}</div></div>`).join('')}
       <button class="btn pri" type="submit">บันทึกค่าระบบ</button></form></div>
     <div>
-      <div class="card"><h2>💬 LINE Official Account (Messaging API)</h2>
-        <div class="small muted" style="margin-bottom:12px">สถานะ: <b id="lineSt">กำลังโหลด…</b><br>Token และ Group ID ถูกเก็บใน Script Properties ไม่แสดงในชีต</div>
-        <form id="lineForm" class="form" style="grid-template-columns:1fr">
-          <div class="f"><label>Channel access token (long-lived)</label><input name="tok" type="password" placeholder="วางโทเคนใหม่ (เว้นว่าง = ใช้ค่าเดิม)" autocomplete="off"><div class="hint" id="tokHint"></div></div>
-          <div class="f"><label>Group ID / User ID ปลายทาง</label><input name="tgt" placeholder="Cxxxxxxxx… (กลุ่ม) หรือ Uxxxxxxxx… (บุคคล)"></div>
-          <div class="btns"><button class="btn pri" type="submit">บันทึก LINE</button><button class="btn" type="button" id="lineTest">ส่งข้อความทดสอบ</button></div></form></div>
-      <div class="card"><h2>⏰ แจ้งเตือนอัตโนมัติรายวัน</h2><div class="small muted">ทุกวัน 08:00 น. ระบบจะตรวจอุปกรณ์เลยกำหนดคืน (เปลี่ยนสถานะเป็น "ครบกำหนดคืน") และใบขับขี่ใกล้หมดอายุ แล้วแจ้งเข้า LINE</div>
-        <div class="small" style="margin:8px 0">สถานะ: <b id="trgSt">…</b></div>
-        <div class="btns"><button class="btn" id="trgBtn">ติดตั้ง/รีเซ็ตตัวตั้งเวลา</button><button class="btn" id="runChk">ตรวจตอนนี้</button></div></div>
-      <div class="card"><h2>🗂 ฐานข้อมูล Google Sheet</h2><div id="ssInfo" class="small muted">กำลังโหลด…</div></div>
+      <div class="card"><h2>💬 แจ้งเตือน LINE Official Account</h2>
+        ${demo ? '<div class="small muted">โหมดทดลองไม่ส่ง LINE จริง ระบบจะบันทึกไว้ในหน้า "ประวัติการแจ้งเตือน" แทน</div>' :
+        `<div class="small muted">Channel access token และ Group ID เก็บเป็น Secret ของ Supabase Edge Function (<code>LINE_TOKEN</code>, <code>LINE_TARGET</code>) ไม่อยู่ในหน้าเว็บหรือฐานข้อมูล ตั้งค่าได้ที่ Supabase Dashboard → Edge Functions → Secrets (ดูขั้นตอนใน README)</div>`}
+        <div class="btns mt"><button class="btn" type="button" id="lineTest"${demo ? ' disabled' : ''}>ส่งข้อความทดสอบ</button></div></div>
+      <div class="card"><h2>⏰ แจ้งเตือนอัตโนมัติรายวัน</h2><div class="small muted">ตรวจอุปกรณ์เลยกำหนดคืน (เปลี่ยนสถานะเป็น "ครบกำหนดคืน") และใบขับขี่ใกล้หมดอายุ แล้วแจ้งเข้า LINE
+        ${demo ? '' : '<br>ตั้งให้รันเองทุกเช้าได้ที่ Supabase → Integrations → Cron (ดู README)'}</div>
+        <div class="btns mt"><button class="btn" id="runChk">ตรวจตอนนี้</button></div></div>
+      <div class="card"><h2>🗂 ฐานข้อมูล</h2><div id="ssInfo" class="small muted">กำลังโหลด…</div>
+        ${demo ? '<div class="btns mt"><button class="btn danger" id="resetDemo">ล้างข้อมูลทดลอง กลับเป็นค่าเริ่มต้น</button></div>' : ''}</div>
     </div></div>`;
   return { html, bind: async () => {
     $('#stForm').onsubmit = async e => { e.preventDefault(); const v = {}; new FormData(e.target).forEach((x, k) => v[k] = x); try { await call('settingsSave', { values: v }); toast('บันทึกแล้ว'); await reload(true); } catch (er) { toast(er.message, true); } };
-    $('#lineForm').onsubmit = async e => { e.preventDefault(); const f = e.target; try { await call('settingsSave', { lineToken: f.tok.value, lineTarget: f.tgt.value }); f.tok.value = ''; toast('บันทึกการตั้งค่า LINE แล้ว'); loadInfo(); } catch (er) { toast(er.message, true); } };
     $('#lineTest').onclick = async () => { try { await call('lineTest'); toast('ส่งข้อความทดสอบสำเร็จ ✔'); } catch (e) { toast(e.message, true); } };
-    $('#trgBtn').onclick = async () => { try { await call('installTriggers'); toast('ติดตั้งตัวตั้งเวลาแล้ว'); loadInfo(); } catch (e) { toast(e.message, true); } };
     $('#runChk').onclick = async () => { try { const r = await call('runDailyCheck'); toast('ตรวจแล้ว: เลยกำหนด ' + r.overdue + ' · ใบขับขี่ ' + r.license); await reload(true); } catch (e) { toast(e.message, true); } };
-    const loadInfo = async () => {
-      try {
-        const i = await call('settingsInfo', {}, true);
-        $('#lineSt').textContent = i.lineToken && i.lineTarget ? 'ตั้งค่าแล้ว ✔' : 'ยังไม่ได้ตั้งค่า';
-        $('#tokHint').textContent = i.lineToken ? 'โทเคนปัจจุบัน ' + i.lineToken : 'ยังไม่มีโทเคน';
-        $('#lineForm').tgt.value = i.lineTarget;
-        $('#trgSt').textContent = i.triggers.includes('dailyCheck') ? 'ติดตั้งแล้ว ✔' : 'ยังไม่ได้ติดตั้ง';
-        $('#ssInfo').innerHTML = `<a href="${esc(i.url)}" target="_blank" rel="noopener">${esc(i.name)} ↗</a><div class="list" style="margin-top:8px">${i.sheets.map(s => `<div class="li" style="padding:4px 0"><span class="t">${esc(s.name)}</span><span class="num">${s.rows} แถว</span></div>`).join('')}</div>`;
-      } catch (e) { $('#ssInfo').textContent = e.message; }
-    };
-    loadInfo();
+    const rd = $('#resetDemo'); if (rd) rd.onclick = async () => { if (!await confirmBox('ล้างข้อมูลทดลองทั้งหมดในเบราว์เซอร์นี้ กลับเป็นข้อมูลตัวอย่าง?', 'ล้างข้อมูล', true)) return; await call('resetDemo'); toast('รีเซ็ตแล้ว'); await reload(true); };
+    try {
+      const i = await call('settingsInfo', {}, true);
+      $('#ssInfo').innerHTML = `<b>${esc(i.name)}</b><div class="list" style="margin-top:8px">${i.sheets.map(s => `<div class="li" style="padding:4px 0"><span class="t">${esc(s.name)}</span><span class="num">${s.rows} รายการ</span></div>`).join('')}</div>`;
+    } catch (e) { $('#ssInfo').textContent = e.message; }
   } };
 };
 
@@ -1063,15 +1050,14 @@ function showLogin() { $('#app').classList.add('hidden'); $('#login').classList.
 $('#loginForm').addEventListener('submit', async e => {
   e.preventDefault(); $('#loginErr').textContent = ''; $('#loginBtn').disabled = true; $('#loginBtn').textContent = 'กำลังตรวจสอบ…';
   try {
-    const r = await gs('login', $('#lu').value, $('#lp').value);
-    if (!r.ok) { $('#loginErr').textContent = r.msg; return; }
-    S.token = r.token; store.set('vms_token', r.token); $('#lp').value = '';
+    const user = await API.login($('#lu').value, $('#lp').value);
+    $('#lp').value = '';
     showApp(); S.page = (location.hash || '').slice(1) || 'dashboard'; await reload();
-    toast('ยินดีต้อนรับ ' + r.user.name);
+    toast('ยินดีต้อนรับ ' + user.name);
   } catch (er) { $('#loginErr').textContent = er.message; }
   finally { $('#loginBtn').disabled = false; $('#loginBtn').textContent = 'เข้าสู่ระบบ →'; }
 });
-function doLogoutLocal() { S.token = ''; store.del('vms_token'); showLogin(); }
+function doLogoutLocal() { S.user = null; showLogin(); }
 async function logout() {
   if (!await confirmBox('ออกจากระบบ?', 'ออกจากระบบ')) return;
   try { await call('logout', {}, true); } catch (e) { /* ignore */ }
@@ -1087,7 +1073,13 @@ function changePw() {
 window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (S.user && h && h !== S.page) go(h); });
 
 (async function boot() {
-  if (S.token) { showApp(); S.page = (location.hash || '').slice(1) || 'dashboard'; await reload(); if (!S.user) doLogoutLocal(); }
+  if (API.mode === 'demo') {
+    const bar = document.createElement('div'); bar.id = 'demoBar';
+    bar.innerHTML = 'โหมดทดลอง · ผู้ใช้ <code>admin</code> / <code>manager</code> / <code>staff</code> รหัส <code>demo1234</code> · ข้อมูลตัวอย่างเก็บในเบราว์เซอร์นี้';
+    document.body.prepend(bar); document.body.classList.add('demo');
+  }
+  let u = null; try { u = await API.restore(); } catch (e) { /* ignore */ }
+  if (u) { showApp(); S.page = (location.hash || '').slice(1) || 'dashboard'; await reload(); if (!S.user) doLogoutLocal(); }
   else showLogin();
 })();
 </script>

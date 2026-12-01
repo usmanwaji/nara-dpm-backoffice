@@ -1,0 +1,7 @@
+# ใช้กับ Supabase CLI (supabase functions deploy)
+[functions.admin-users]
+verify_jwt = true
+[functions.line-notify]
+verify_jwt = true
+[functions.daily-check]
+verify_jwt = false
