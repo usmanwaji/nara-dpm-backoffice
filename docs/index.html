@@ -1,0 +1,1098 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>ระบบบริหารยานพาหนะและยืม-คืนอุปกรณ์</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+/* ===== Design tokens: ชุดสีและสไตล์แบบ naraflood.com / EOC =====
+   พื้นเทาหินอุ่น การ์ดขาวไม่มีเงา หมึกเกือบดำ ปุ่มหลักเป็นก้อนดำ
+   เหลืองแบรนด์ใช้แค่โลโก้ + เมนูที่เลือกอยู่  สีเขียว/เหลือง/ส้ม/แดง สงวนไว้บอกสถานะ */
+:root{
+  --paper:#f1f1ec; --paper-2:#e8e8e2; --card:#fff; --card-2:#f7f7f3;
+  --line:#ebebe5; --line-mid:#d9d9d2; --line-strong:#8b8e94;
+  --ink:#171a1f; --ink-2:#3a3f47; --ink-3:#5f636a;
+  --signal:#171a1f; --signal-hover:#3a3f47; --signal-wash:#e8e8e2;
+  --data:#2d6aa3; --data-deep:#1d4a75; --data-wash:#e1ebf5;
+  --brand-yellow:#ffc533; --brand-yellow-dim:#f5b70f;
+  --st-normal:#15803d; --st-normal-wash:#dcfce7;
+  --st-watch:#a16207; --st-watch-wash:#fef3c7;
+  --st-warn:#c2410c; --st-warn-wash:#ffedd5;
+  --st-danger:#be123c; --st-danger-wash:#ffe4e6;
+  --purple:#7b3fa0; --purple-wash:#f4effa; --teal:#0f7f73; --teal-wash:#e6f4f2;
+  --lift-2:0 2px 4px rgba(23,26,31,.05),0 14px 32px -18px rgba(23,26,31,.26);
+  --lift-3:0 24px 60px -18px rgba(23,26,31,.34);
+  --r-control:12px; --r-sheet:24px; --r-commit:999px;
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px;
+  --ui:'Anuphan','Noto Sans Thai','Leelawadee UI',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --ease:cubic-bezier(.23,1,.32,1);
+  --side-w:260px; --tabbar-h:60px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:var(--ui);background:var(--paper);color:var(--ink);font-size:15px;line-height:1.6;-webkit-font-smoothing:antialiased;
+  background-image:radial-gradient(1100px 520px at 50% -260px,#f8f8f5,transparent 70%)}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--data)}
+.hidden{display:none!important}
+h1,h2,h3{line-height:1.25;margin:0}
+.muted{color:var(--ink-3)} .small{font-size:13px}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------- Login ---------- */
+#login{min-height:100%;display:flex;align-items:center;justify-content:center;padding:var(--s5)}
+.login-card{background:var(--card);border-radius:var(--r-sheet);padding:var(--s6);width:100%;max-width:400px;border:1px solid var(--line)}
+.logo{width:44px;height:44px;border-radius:12px;background:var(--brand-yellow);display:grid;place-items:center;font-size:22px;flex:none}
+.login-card h1{font-size:22px;margin:var(--s4) 0 var(--s1)}
+
+/* ---------- Layout ---------- */
+#app{min-height:100%}
+.side{position:fixed;inset:0 auto 0 0;width:var(--side-w);background:var(--card);border-right:1px solid var(--line);display:flex;flex-direction:column;z-index:20}
+.brand{display:flex;gap:var(--s3);align-items:center;padding:var(--s4) var(--s4) var(--s3)}
+.brand b{display:block;font-size:14px;line-height:1.3} .brand span{font-size:12px;color:var(--ink-3)}
+.nav{flex:1;overflow:auto;padding:var(--s2) var(--s3) var(--s4)}
+.nav-group{font-size:11px;font-weight:600;color:var(--ink-3);letter-spacing:.04em;padding:var(--s3) var(--s3) var(--s1)}
+.nav a{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:var(--r-control);color:var(--ink-2);text-decoration:none;font-size:14px;font-weight:500;cursor:pointer;transition:background .15s}
+.nav a:hover{background:var(--card-2)}
+.nav a.active{background:var(--brand-yellow);color:var(--ink);font-weight:600}
+.nav a .ic{width:22px;text-align:center}
+.nav a .cnt{margin-left:auto;background:var(--ink);color:#fff;border-radius:999px;font-size:11px;padding:0 7px;min-width:20px;text-align:center}
+.side-foot{border-top:1px solid var(--line);padding:var(--s3) var(--s4);display:flex;align-items:center;gap:var(--s2)}
+.avatar{width:34px;height:34px;border-radius:50%;background:var(--paper-2);display:grid;place-items:center;font-weight:700;flex:none}
+.main{margin-left:var(--side-w);min-height:100%;display:flex;flex-direction:column}
+.top{position:sticky;top:0;z-index:10;background:rgba(241,241,236,.88);backdrop-filter:blur(10px);display:flex;align-items:center;gap:var(--s3);padding:var(--s3) var(--s5);border-bottom:1px solid var(--line)}
+.top h1{font-size:18px;font-weight:700}
+.top .sp{flex:1}
+.mobile-brand{display:none}
+.content{padding:var(--s5);max-width:1400px;width:100%}
+.tabbar{display:none}
+
+/* ---------- Components ---------- */
+.card{background:var(--card);border-radius:var(--r-sheet);padding:var(--s5);border:1px solid var(--line)}
+.card+.card{margin-top:var(--s4)}
+.grid>.card{margin-top:0}
+.card h2{font-size:16px;font-weight:700;margin-bottom:var(--s3)}
+.card-head{display:flex;align-items:center;gap:var(--s3);margin-bottom:var(--s3);flex-wrap:wrap}
+.card-head h2{margin:0}
+.grid{display:grid;gap:var(--s4)}
+.grid>*{min-width:0}
+.g21{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))} .g3{grid-template-columns:repeat(3,minmax(0,1fr))} .g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.mt{margin-top:var(--s4)}
+.kpi{background:var(--card);border-radius:var(--r-sheet);padding:var(--s4) var(--s5);border:1px solid var(--line)}
+.kpi .lbl{font-size:13px;color:var(--ink-3);display:flex;gap:6px;align-items:center}
+.kpi .val{font-size:30px;font-weight:700;letter-spacing:-.02em;margin-top:2px}
+.kpi .sub{font-size:12px;color:var(--ink-3)}
+.hero{display:flex;flex-wrap:wrap;gap:var(--s3);align-items:flex-end;margin-bottom:var(--s4)}
+.hero h2{font-size:26px;font-weight:700}
+.hl{background:linear-gradient(transparent 58%,rgba(21,128,61,.22) 58%);color:var(--st-normal)}
+.hl.warn{background:linear-gradient(transparent 58%,rgba(194,65,12,.2) 58%);color:var(--st-warn)}
+.live{display:inline-flex;gap:6px;align-items:center;font-size:12px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:2px 10px}
+.live i{width:8px;height:8px;border-radius:50%;background:var(--st-normal)}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line-mid);background:var(--card);color:var(--ink);border-radius:var(--r-commit);padding:8px 16px;font-weight:600;font-size:14px;cursor:pointer;white-space:nowrap;transition:background .15s,transform .1s}
+.btn:hover{background:var(--card-2)} .btn:active{transform:scale(.97)}
+.btn.pri{background:var(--signal);border-color:var(--signal);color:#fff} .btn.pri:hover{background:var(--signal-hover)}
+.btn.ok{background:var(--st-normal);border-color:var(--st-normal);color:#fff}
+.btn.danger{color:var(--st-danger);border-color:#f3c2cd}
+.btn.sm{padding:4px 12px;font-size:13px}
+.btn.icon{padding:6px 10px}
+.btn[disabled]{opacity:.5;pointer-events:none}
+.btns{display:flex;gap:var(--s2);flex-wrap:wrap}
+
+.chips{display:flex;gap:var(--s2);flex-wrap:wrap}
+.chip{border:1px solid var(--line-mid);background:var(--card);border-radius:999px;padding:4px 12px;font-size:13px;cursor:pointer;font-weight:500;display:inline-flex;gap:6px;align-items:center}
+.chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.chip .n{font-size:11px;opacity:.75}
+
+.badge{display:inline-block;border-radius:999px;padding:1px 10px;font-size:12px;font-weight:600;white-space:nowrap}
+.b-normal{background:var(--st-normal-wash);color:var(--st-normal)}
+.b-watch{background:var(--st-watch-wash);color:var(--st-watch)}
+.b-warn{background:var(--st-warn-wash);color:var(--st-warn)}
+.b-danger{background:var(--st-danger-wash);color:var(--st-danger)}
+.b-data{background:var(--data-wash);color:var(--data-deep)}
+.b-purple{background:var(--purple-wash);color:var(--purple)}
+.b-teal{background:var(--teal-wash);color:var(--teal)}
+.b-muted{background:var(--paper-2);color:var(--ink-3)}
+
+.toolbar{display:flex;gap:var(--s2);align-items:center;flex-wrap:wrap;margin-bottom:var(--s3)}
+.toolbar .sp{flex:1}
+.search{display:flex;align-items:center;gap:6px;background:var(--card-2);border:1px solid var(--line-mid);border-radius:var(--r-control);padding:0 10px;min-width:220px}
+.search input{border:0;background:transparent;padding:8px 0;outline:0;width:100%}
+
+.tbl-wrap{overflow:auto;border:1px solid var(--line);border-radius:16px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{background:var(--card-2);text-align:left;font-weight:600;color:var(--ink-2);font-size:13px;padding:10px 12px;white-space:nowrap;border-bottom:1px solid var(--line-mid);position:sticky;top:0}
+td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+tbody tr:hover td{background:#fbfbf8}
+td.act{white-space:nowrap;text-align:right}
+td.act .btns{flex-wrap:nowrap}
+.empty{padding:var(--s6);text-align:center;color:var(--ink-3)}
+.pager{display:flex;justify-content:space-between;align-items:center;margin-top:var(--s3);font-size:13px;color:var(--ink-3)}
+
+.bar{height:10px;background:var(--paper-2);border-radius:99px;overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--data);border-radius:99px}
+.bar.warn>i{background:var(--st-warn)} .bar.danger>i{background:var(--st-danger)}
+
+.list{display:flex;flex-direction:column}
+.li{display:flex;gap:var(--s3);align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.li:last-child{border-bottom:0}
+.li .t{flex:1;min-width:0} .li .t b{display:block;font-weight:600;font-size:14px} .li .t span{font-size:12px;color:var(--ink-3)}
+
+.stepper{display:flex;gap:4px;flex-wrap:wrap;margin:var(--s3) 0}
+.step{flex:1;min-width:90px;text-align:center;font-size:12px;padding:6px 4px;border-radius:10px;background:var(--paper-2);color:var(--ink-3);font-weight:600}
+.step.done{background:var(--data-wash);color:var(--data-deep)} .step.cur{background:var(--ink);color:#fff}
+
+/* ---------- Form / Modal ---------- */
+.scrim{position:fixed;inset:0;background:rgba(10,36,50,.42);z-index:100;display:flex;align-items:center;justify-content:center;padding:var(--s4);animation:fade .15s}
+.modal{background:var(--card);border-radius:var(--r-sheet);width:100%;max-width:720px;max-height:92vh;display:flex;flex-direction:column;box-shadow:var(--lift-3);animation:up .25s var(--ease)}
+.modal.sm{max-width:440px}
+.modal-h{display:flex;align-items:center;padding:var(--s4) var(--s5);border-bottom:1px solid var(--line)}
+.modal-h h3{font-size:17px;flex:1}
+.modal-b{padding:var(--s5);overflow:auto}
+.modal-f{padding:var(--s3) var(--s5);border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:var(--s2)}
+@keyframes fade{from{opacity:0}} @keyframes up{from{transform:translateY(16px);opacity:0}}
+.form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s3) var(--s4)}
+.f{display:flex;flex-direction:column;gap:4px}
+.f.full{grid-column:1/-1}
+.f label{font-size:13px;font-weight:600;color:var(--ink-2)}
+.f label .req{color:var(--st-danger)}
+.f input,.f select,.f textarea{border:1px solid var(--line-mid);background:var(--card);border-radius:var(--r-control);padding:9px 12px;outline:0;width:100%;min-height:42px}
+.f textarea{min-height:80px;resize:vertical}
+.f input:focus,.f select:focus,.f textarea:focus{border-color:var(--ink);box-shadow:0 0 0 3px var(--signal-wash)}
+.f .hint{font-size:12px;color:var(--ink-3)}
+.seg{display:inline-flex;background:var(--paper-2);border-radius:999px;padding:3px}
+.seg button{border:0;background:transparent;padding:5px 14px;border-radius:999px;cursor:pointer;font-size:13px;font-weight:600;color:var(--ink-3)}
+.seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.seg.ok button.on.good{background:var(--st-normal);color:#fff} .seg.ok button.on.bad{background:var(--st-danger);color:#fff}
+.check-row{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:var(--card-2);border-radius:var(--r-control)}
+
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:999px;z-index:200;font-size:14px;box-shadow:var(--lift-2);animation:up .25s var(--ease);max-width:90vw}
+.toast.err{background:var(--st-danger)}
+.loading{position:fixed;inset:0;display:grid;place-items:center;background:rgba(241,241,236,.6);z-index:150}
+.spin{width:36px;height:36px;border:3px solid var(--line-mid);border-top-color:var(--ink);border-radius:50%;animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.chart-box{position:relative;height:280px}
+
+/* ---------- Sheet "เพิ่มเติม" (มือถือ) ---------- */
+.sheet{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-radius:24px 24px 0 0;z-index:110;max-height:80vh;overflow:auto;padding:var(--s4) var(--s4) calc(var(--s5) + env(safe-area-inset-bottom));animation:up .25s var(--ease)}
+.sheet .grab{width:40px;height:4px;border-radius:4px;background:var(--line-mid);margin:0 auto var(--s3)}
+.sheet-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s2)}
+.sheet-grid a{display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 4px;border-radius:16px;background:var(--card-2);font-size:12px;text-align:center;cursor:pointer;color:var(--ink);text-decoration:none;font-weight:500}
+.sheet-grid a.active{background:var(--brand-yellow)}
+.sheet-grid a .ic{font-size:22px}
+
+/* ---------- Responsive ---------- */
+@media (max-width:1100px){.g4{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:900px){
+  .side{display:none}
+  .main{margin-left:0;padding-bottom:calc(var(--tabbar-h) + 20px + env(safe-area-inset-bottom))}
+  .mobile-brand{display:flex}
+  .top{padding:var(--s3) var(--s4)}
+  .top h1{font-size:16px}
+  .content{padding:var(--s4)}
+  .tabbar{display:flex;position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));height:var(--tabbar-h);background:var(--card);border-radius:20px;box-shadow:var(--lift-2);border:1px solid var(--line);z-index:30;padding:6px}
+  .tabbar a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11px;border-radius:14px;cursor:pointer;color:var(--ink-2);text-decoration:none;font-weight:500;gap:1px}
+  .tabbar a .ic{font-size:19px;line-height:1}
+  .tabbar a.active{background:var(--brand-yellow);color:var(--ink);font-weight:600}
+  .g2,.g3,.g21{grid-template-columns:1fr}
+  #liveTag{display:none}
+  .top h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  body{overflow-x:hidden}
+  .form{grid-template-columns:1fr}
+  .card{padding:var(--s4);border-radius:20px}
+  .hero h2{font-size:22px}
+  .search{min-width:0;flex:1 1 100%}
+  .toast{bottom:calc(var(--tabbar-h) + 24px + env(safe-area-inset-bottom))}
+  /* ตาราง → การ์ด บนมือถือ */
+  .tbl-wrap:has(table.rsp){border:0}
+  html{overflow-x:hidden}
+  table.rsp thead{display:none}
+  table.rsp tr{display:block;background:var(--card-2);border-radius:16px;padding:8px 12px;margin-bottom:8px}
+  table.rsp td{display:flex;justify-content:space-between;gap:12px;border:0;padding:4px 0;text-align:right}
+  table.rsp td>.cv{min-width:0}
+  table.rsp td::before{content:attr(data-l);color:var(--ink-3);font-size:12px;text-align:left;flex:none;max-width:45%}
+  table.rsp td.act{justify-content:flex-end;padding-top:8px}
+  table.rsp td.act::before{content:none}
+  tbody tr:hover td{background:transparent}
+  .modal{max-height:94vh;border-radius:20px}
+  .scrim{align-items:flex-end;padding:0}
+  .modal{border-radius:24px 24px 0 0}
+}
+@media print{.side,.top,.tabbar,.toolbar .btn,.act{display:none!important}.main{margin:0}}
+</style>
+</head>
+<body>
+<style>body{padding-top:30px}.side{top:30px!important}.top{top:30px!important}</style><div id="demoBar" style="position:fixed;left:0;right:0;top:0;height:30px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;z-index:300;background:#ffc533;color:#171a1f;font-size:13px;padding:6px 12px;text-align:center;font-weight:600">โหมดทดลอง · ข้อมูลตัวอย่าง รีเฟรชแล้วรีเซ็ต · เข้าระบบด้วย <code>admin</code>, <code>manager</code> หรือ <code>staff</code> รหัส <code>demo1234</code></div>
+
+<!-- ============ LOGIN ============ -->
+<div id="login" class="hidden">
+  <div class="login-card">
+    <div class="logo">🚒</div>
+    <h1 id="loginTitle">ระบบบริหารยานพาหนะและยืม-คืนอุปกรณ์</h1>
+    <div class="muted small" id="loginOrg">สำนักงานป้องกันและบรรเทาสาธารณภัยจังหวัดนราธิวาส</div>
+    <form id="loginForm" class="mt" style="display:grid;gap:12px">
+      <div class="f"><label>ชื่อผู้ใช้ หรือ อีเมล</label><input id="lu" autocomplete="username" required></div>
+      <div class="f"><label>รหัสผ่าน</label><input id="lp" type="password" autocomplete="current-password" required></div>
+      <div id="loginErr" class="small" style="color:var(--st-danger)"></div>
+      <button class="btn pri" style="width:100%;padding:12px" id="loginBtn">เข้าสู่ระบบ →</button>
+    </form>
+    <div class="muted small mt">ลืมรหัสผ่าน ติดต่อผู้ดูแลระบบ</div>
+  </div>
+</div>
+
+<!-- ============ APP ============ -->
+<div id="app" class="hidden">
+  <aside class="side">
+    <div class="brand"><div class="logo">🚒</div><div><b id="sbName">ระบบยานพาหนะ</b><span id="sbOrg">ปภ.นราธิวาส</span></div></div>
+    <nav class="nav" id="nav"></nav>
+    <div class="side-foot">
+      <div class="avatar" id="av">?</div>
+      <div style="flex:1;min-width:0"><div id="uName" style="font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div><div id="uRole" class="small muted"></div></div>
+      <button class="btn icon sm" title="เปลี่ยนรหัสผ่าน" onclick="changePw()">🔑</button>
+      <button class="btn icon sm" title="ออกจากระบบ" onclick="logout()">⎋</button>
+    </div>
+  </aside>
+  <div class="main">
+    <header class="top">
+      <div class="mobile-brand logo" style="width:36px;height:36px;font-size:18px">🚒</div>
+      <h1 id="pageTitle">แดชบอร์ด</h1>
+      <div class="sp"></div>
+      <span class="live small" id="liveTag"><i></i><span id="liveTxt">ข้อมูลสด</span></span>
+      <button class="btn sm" onclick="reload()">↻ รีเฟรช</button>
+    </header>
+    <main class="content" id="page"></main>
+  </div>
+  <nav class="tabbar" id="tabbar"></nav>
+</div>
+
+<div id="overlay"></div>
+
+<script src="gas-mock.js"></script>
+<script>
+/* =====================================================================
+   ส่วนติดต่อเซิร์ฟเวอร์
+   ===================================================================== */
+const store = { get: k => { try { return sessionStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch (e) { } }, del: k => { try { sessionStorage.removeItem(k); } catch (e) { } } };
+const S = { token: store.get('vms_token') || '', user: null, T: {}, flow: [], inspect: [], page: 'dashboard', ui: {} };
+
+function gs(fn, ...args) {
+  return new Promise((res, rej) => {
+    google.script.run.withSuccessHandler(res).withFailureHandler(e => rej(e && e.message ? e : new Error(String(e))))[fn](...args);
+  });
+}
+async function call(action, p, silent) {
+  if (!silent) loading(true);
+  try {
+    const r = await gs('api', S.token, action, p || {});
+    if (!r.ok) {
+      if (r.expired) { toast('หมดเวลาการใช้งาน กรุณาเข้าสู่ระบบใหม่', true); doLogoutLocal(); }
+      throw new Error(r.msg);
+    }
+    return r.data;
+  } finally { if (!silent) loading(false); }
+}
+
+/* =====================================================================
+   Utilities
+   ===================================================================== */
+const $ = s => document.querySelector(s);
+const esc = v => String(v === undefined || v === null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const N = v => Number(v) || 0;
+const fmtN = (v, d = 0) => N(v).toLocaleString('th-TH', { minimumFractionDigits: d, maximumFractionDigits: d });
+const baht = v => '฿' + fmtN(v, 0);
+const TH_M = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+const TH_MF = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+function thDate(s) {
+  s = String(s || ''); const m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}:\d{2}))?/);
+  if (!m) return esc(s);
+  return Number(m[3]) + ' ' + TH_M[Number(m[2]) - 1] + ' ' + String(Number(m[1]) + 543).slice(2) + (m[4] ? ' ' + m[4] : '');
+}
+const pad = n => String(n).padStart(2, '0');
+const today = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+const nowTime = () => { const d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+const addDays = (s, n) => { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+const daysTo = s => Math.round((new Date(s + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 86400000);
+const isMgr = () => ['admin', 'manager'].includes(S.user.role);
+const isAdm = () => S.user.role === 'admin';
+const ROLE_TH = { admin: 'ผู้ดูแลระบบ', manager: 'หัวหน้า/ผู้อนุมัติ', user: 'ผู้ใช้งาน' };
+const T = k => S.T[k] || [];
+const setting = k => (T('settings').find(r => r.Key === k) || {}).Value || '';
+
+const ST_CLASS = {
+  normal: ['พร้อมใช้งาน', 'เสร็จสิ้น', 'ผ่าน', 'อนุมัติแล้ว', 'คืนเสร็จสิ้น', 'ใช้งาน', 'ปฏิบัติงาน', 'สำเร็จ', 'ปกติ'],
+  watch: ['รออนุมัติ', 'รอรับเรื่อง', 'ซ่อมบำรุง', 'กำลังซ่อม', 'ใกล้หมดอายุ'],
+  warn: ['ต้องซ่อม', 'ชำรุด', 'ต้องแก้ไข'],
+  danger: ['ไม่อนุมัติ', 'ครบกำหนดคืน', 'หมดอายุ', 'จำหน่าย', 'สูญหาย'],
+  data: ['กำลังใช้งาน', 'อยู่ระหว่างใช้งาน', 'รับเรื่องแล้ว', 'ถูกยืม'],
+  purple: ['อยู่ระหว่างยืม'], teal: ['ระหว่างคืน']
+};
+function badge(s) {
+  s = String(s || '-'); let c = 'muted';
+  for (const k in ST_CLASS) if (ST_CLASS[k].includes(s)) c = k;
+  if (/^ผิดพลาด/.test(s)) c = 'danger';
+  return `<span class="badge b-${c}">${esc(s)}</span>`;
+}
+
+function toast(msg, err) {
+  const t = document.createElement('div'); t.className = 'toast' + (err ? ' err' : ''); t.textContent = msg;
+  document.body.appendChild(t); setTimeout(() => t.remove(), err ? 5000 : 2600);
+}
+let loadN = 0;
+function loading(on) {
+  loadN += on ? 1 : -1; let el = $('#ld');
+  if (loadN > 0 && !el) { el = document.createElement('div'); el.id = 'ld'; el.className = 'loading'; el.innerHTML = '<div class="spin"></div>'; document.body.appendChild(el); }
+  if (loadN <= 0 && el) { el.remove(); loadN = 0; }
+}
+
+/* ---------- Modal ---------- */
+function modal({ title, body, foot, size, onOpen }) {
+  const w = document.createElement('div'); w.className = 'scrim';
+  w.innerHTML = `<div class="modal ${size || ''}"><div class="modal-h"><h3>${esc(title)}</h3><button class="btn icon sm" data-x>✕</button></div><div class="modal-b">${body}</div>${foot ? `<div class="modal-f">${foot}</div>` : ''}</div>`;
+  const close = () => w.remove();
+  w.addEventListener('click', e => { if (e.target === w || e.target.closest('[data-x]')) close(); });
+  $('#overlay').appendChild(w); onOpen && onOpen(w, close);
+  return { el: w, close };
+}
+function confirmBox(msg, okText = 'ยืนยัน', danger) {
+  return new Promise(res => {
+    const m = modal({ title: 'ยืนยันการทำรายการ', size: 'sm', body: `<div>${esc(msg)}</div>`,
+      foot: `<button class="btn" data-x>ยกเลิก</button><button class="btn ${danger ? 'danger' : 'pri'}" id="cfOk">${esc(okText)}</button>` });
+    m.el.querySelector('#cfOk').onclick = () => { m.close(); res(true); };
+    m.el.addEventListener('click', e => { if (e.target.closest('[data-x]') || e.target === m.el) res(false); });
+  });
+}
+
+/* ---------- Form builder ---------- */
+function optList(o) { return typeof o === 'function' ? o() : (o || []); }
+function fieldHtml(f, v) {
+  const id = 'f_' + f.k.replace(/[^\wก-๙]/g, '_');
+  const req = f.req ? ' required' : '';
+  const val = v === undefined || v === null ? '' : v;
+  let inp;
+  if (f.type === 'select') {
+    const opts = optList(f.options);
+    inp = `<select id="${id}" name="${esc(f.k)}"${req}><option value="">— เลือก —</option>${opts.map(o => { const ov = typeof o === 'object' ? o.v : o, ol = typeof o === 'object' ? o.l : o; return `<option value="${esc(ov)}"${String(ov) === String(val) ? ' selected' : ''}>${esc(ol)}</option>`; }).join('')}${val !== '' && !opts.some(o => String(typeof o === 'object' ? o.v : o) === String(val)) ? `<option selected value="${esc(val)}">${esc(val)}</option>` : ''}</select>`;
+  } else if (f.type === 'textarea') {
+    inp = `<textarea id="${id}" name="${esc(f.k)}"${req}>${esc(val)}</textarea>`;
+  } else if (f.type === 'seg') {
+    inp = `<div class="seg ok" data-seg="${esc(f.k)}">${f.options.map((o, i) => `<button type="button" class="${i === 0 ? 'good' : 'bad'}${String(val || f.options[0]) === o ? ' on' : ''}" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div><input type="hidden" name="${esc(f.k)}" value="${esc(val || f.options[0])}">`;
+    return `<div class="check-row ${f.full ? 'f full' : 'f'}" style="flex-direction:row"><label>${esc(f.label || f.k)}</label>${inp}</div>`;
+  } else {
+    const t = f.type || 'text';
+    inp = `<input id="${id}" name="${esc(f.k)}" type="${t}" value="${esc(val)}"${req}${f.step ? ` step="${f.step}"` : t === 'number' ? ' step="any"' : ''}${f.min !== undefined ? ` min="${f.min}"` : ''}${f.list ? ` list="${id}_l"` : ''}${f.ph ? ` placeholder="${esc(f.ph)}"` : ''}${f.ro ? ' readonly' : ''}>`;
+    if (f.list) inp += `<datalist id="${id}_l">${optList(f.list).map(o => `<option value="${esc(o)}">`).join('')}</datalist>`;
+  }
+  return `<div class="f${f.full ? ' full' : ''}"><label for="${id}">${esc(f.label || f.k)}${f.req ? ' <span class="req">*</span>' : ''}</label>${inp}${f.hint ? `<div class="hint">${esc(f.hint)}</div>` : ''}</div>`;
+}
+function formOpen({ title, fields, rec, onSave, saveText, extra }) {
+  rec = rec || {};
+  const isNew = !rec['รหัส'];
+  const body = `<form class="form" id="mf">${fields.filter(f => !(f.newOnly && !isNew) && !(f.editOnly && isNew)).map(f => fieldHtml(f, rec[f.k] !== undefined ? rec[f.k] : (isNew && f.def !== undefined ? (typeof f.def === 'function' ? f.def() : f.def) : ''))).join('')}${extra || ''}</form>`;
+  const m = modal({ title, body, foot: `<button class="btn" data-x>ยกเลิก</button><button class="btn pri" id="mfSave">${esc(saveText || 'บันทึก')}</button>` });
+  const form = m.el.querySelector('#mf');
+  form.querySelectorAll('[data-seg]').forEach(sg => sg.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    sg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    sg.nextElementSibling.value = b.dataset.v;
+  }));
+  fields.forEach(f => { if (f.onChange) { const el = form.elements[f.k]; el && el.addEventListener('change', () => f.onChange(form, el.value)); } });
+  const submit = async () => {
+    if (!form.reportValidity()) return;
+    const data = Object.assign({}, rec);
+    delete data._row;
+    new FormData(form).forEach((v, k) => { data[k] = typeof v === 'string' ? v.trim() : v; });
+    try { await onSave(data, m.close); } catch (e) { toast(e.message, true); }
+  };
+  m.el.querySelector('#mfSave').onclick = submit;
+  form.addEventListener('submit', e => { e.preventDefault(); submit(); });
+  return { m, form };
+}
+
+/* ---------- Export ---------- */
+function exportRows(rows, cols, name, type) {
+  const head = cols.map(c => c.l || c.k);
+  const data = rows.map(r => cols.map(c => c.x ? c.x(r) : (r[c.k] === undefined ? '' : r[c.k])));
+  const fname = name + '_' + today();
+  if (type === 'xlsx' && window.XLSX) {
+    const ws = XLSX.utils.aoa_to_sheet([head, ...data]);
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, name.slice(0, 30));
+    XLSX.writeFile(wb, fname + '.xlsx');
+  } else {
+    const csv = [head, ...data].map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = fname + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+  toast('ส่งออกไฟล์แล้ว');
+}
+
+/* ---------- ตัวเลือก dropdown ---------- */
+const O = {
+  plates: () => T('vehicles').map(v => ({ v: v['ทะเบียน'], l: v['ทะเบียน'] + ' · ' + v['ประเภท'] + (v['สถานะ'] !== 'พร้อมใช้งาน' ? ' (' + v['สถานะ'] + ')' : '') })),
+  readyPlates: () => T('vehicles').filter(v => v['สถานะ'] === 'พร้อมใช้งาน').map(v => ({ v: v['ทะเบียน'], l: v['ทะเบียน'] + ' · ' + v['ประเภท'] })),
+  drivers: () => T('drivers').filter(d => d['สถานะ'] === 'ปฏิบัติงาน').map(d => d['ชื่อ-นามสกุล']),
+  depts: () => T('departments').map(d => d['ชื่อหน่วยงาน']),
+  people: () => (S.T.people || []).map(p => p.name),
+  cats: () => T('categories').map(c => c['ชื่อหมวด']),
+  eqReady: () => T('equipment').filter(e => e['สถานะ'] === 'พร้อมใช้งาน').map(e => ({ v: e['รหัส'], l: e['ชื่ออุปกรณ์'] + ' (' + e['รหัสครุภัณฑ์'] + ') · มี ' + e['จำนวน'] + ' ' + e['หน่วยนับ'] }))
+};
+
+/* =====================================================================
+   ตารางข้อมูลแบบใช้ซ้ำ (ค้นหา กรอง แบ่งหน้า ส่งออก แก้ไข ลบ)
+   ===================================================================== */
+function crud(cfg) {
+  // cfg: {id, table, title, rows(), cols:[{k,l,f(r)}], fields, filterKey, filterOpts, canAdd, canEdit, canDel, actions(r), addText, top, sort}
+  const st = S.ui[cfg.id] = S.ui[cfg.id] || { q: '', f: '', p: 0 };
+  const all = (cfg.rows ? cfg.rows() : T(cfg.table)).slice();
+  if (cfg.sort !== false) all.sort(cfg.sort || ((a, b) => String(b['วันที่บันทึก'] || b['รหัส']).localeCompare(String(a['วันที่บันทึก'] || a['รหัส']))));
+  const q = st.q.toLowerCase();
+  let rows = all.filter(r => (!st.f || String(r[cfg.filterKey]) === st.f) && (!q || Object.values(r).some(v => String(v).toLowerCase().includes(q))));
+  const PS = 25, pages = Math.max(1, Math.ceil(rows.length / PS));
+  if (st.p >= pages) st.p = 0;
+  const shown = rows.slice(st.p * PS, st.p * PS + PS);
+  const canEdit = cfg.canEdit !== undefined ? cfg.canEdit : false, canDel = cfg.canDel || false;
+  const fopts = cfg.filterKey ? (cfg.filterOpts || [...new Set(all.map(r => r[cfg.filterKey]).filter(Boolean))]) : [];
+  const html = `
+  <div class="card">
+    ${cfg.title ? `<div class="card-head"><h2>${esc(cfg.title)}</h2><span class="badge b-muted">${rows.length} รายการ</span></div>` : ''}
+    <div class="toolbar">
+      <div class="search">🔍<input placeholder="ค้นหา…" value="${esc(st.q)}" data-q></div>
+      ${fopts.length ? `<div class="chips"><span class="chip ${!st.f ? 'on' : ''}" data-f="">ทั้งหมด <span class="n">${all.length}</span></span>${fopts.map(o => `<span class="chip ${st.f === o ? 'on' : ''}" data-f="${esc(o)}">${esc(o)} <span class="n">${all.filter(r => r[cfg.filterKey] === o).length}</span></span>`).join('')}</div>` : ''}
+      <div class="sp"></div>
+      <button class="btn sm" data-exp="xlsx">⬇ Excel</button><button class="btn sm" data-exp="csv">⬇ CSV</button>
+      ${cfg.canAdd ? `<button class="btn pri sm" data-add>＋ ${esc(cfg.addText || 'เพิ่มข้อมูล')}</button>` : ''}
+    </div>
+    <div class="tbl-wrap"><table class="rsp"><thead><tr>${cfg.cols.map(c => `<th>${esc(c.l || c.k)}</th>`).join('')}${(canEdit || canDel || cfg.actions) ? '<th></th>' : ''}</tr></thead>
+    <tbody>${shown.length ? shown.map(r => `<tr>${cfg.cols.map(c => `<td data-l="${esc(c.l || c.k)}"${c.n ? ' class="num"' : ''}><div class="cv">${c.f ? c.f(r) : esc(r[c.k])}</div></td>`).join('')}${(canEdit || canDel || cfg.actions) ? `<td class="act"><div class="btns" style="justify-content:flex-end">${cfg.actions ? cfg.actions(r) : ''}${(typeof canEdit === 'function' ? canEdit(r) : canEdit) ? `<button class="btn sm" data-edit="${esc(r['รหัส'])}">แก้ไข</button>` : ''}${canDel ? `<button class="btn sm danger" data-del="${esc(r['รหัส'])}">ลบ</button>` : ''}</div></td>` : ''}</tr>`).join('') : `<tr><td colspan="99" class="empty">ไม่มีข้อมูล</td></tr>`}</tbody></table></div>
+    ${pages > 1 ? `<div class="pager"><span>หน้า ${st.p + 1}/${pages}</span><div class="btns"><button class="btn sm" data-pg="-1"${st.p === 0 ? ' disabled' : ''}>‹ ก่อนหน้า</button><button class="btn sm" data-pg="1"${st.p >= pages - 1 ? ' disabled' : ''}>ถัดไป ›</button></div></div>` : ''}
+  </div>`;
+  const bind = root => {
+    const box = root.querySelector(`[data-crud="${cfg.id}"]`);
+    const qi = box.querySelector('[data-q]');
+    let tm; qi.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(() => { st.q = qi.value; st.p = 0; rerender(cfg, box); box.querySelector('[data-q]').focus(); const i = box.querySelector('[data-q]'); i.setSelectionRange(i.value.length, i.value.length); }, 250); });
+    box.querySelectorAll('[data-f]').forEach(c => c.onclick = () => { st.f = c.dataset.f; st.p = 0; rerender(cfg, box); });
+    box.querySelectorAll('[data-pg]').forEach(b => b.onclick = () => { st.p += N(b.dataset.pg); rerender(cfg, box); });
+    box.querySelectorAll('[data-exp]').forEach(b => b.onclick = () => exportRows(rows, cfg.exportCols || cfg.cols.map(c => ({ k: c.k, l: c.l, x: c.x })), cfg.exportName || cfg.title || cfg.table, b.dataset.exp));
+    const add = box.querySelector('[data-add]'); if (add) add.onclick = () => (cfg.onAdd ? cfg.onAdd() : openEdit(cfg, null));
+    box.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openEdit(cfg, all.find(r => r['รหัส'] === b.dataset.edit)));
+    box.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+      const r = all.find(x => x['รหัส'] === b.dataset.del);
+      if (!await confirmBox('ลบรายการ ' + (r['ทะเบียน'] || r['ชื่ออุปกรณ์'] || r['ชื่อ-นามสกุล'] || r['ชื่อหน่วยงาน'] || r['ชื่อหมวด'] || r['รหัส']) + ' ใช่ไหม? ลบแล้วกู้คืนไม่ได้', 'ลบ', true)) return;
+      try { await call('remove', { table: cfg.table, id: r['รหัส'] }); toast('ลบแล้ว'); await reload(true); } catch (e) { toast(e.message, true); }
+    });
+    box.querySelectorAll('[data-act]').forEach(b => b.onclick = () => cfg.onAction(b.dataset.act, all.find(r => r['รหัส'] === b.dataset.id), b));
+  };
+  return { html: `<div data-crud="${cfg.id}">${html}</div>`, bind };
+}
+function rerender(cfg, box) {
+  const c = crud(cfg); const tmp = document.createElement('div'); tmp.innerHTML = c.html;
+  box.replaceWith(tmp.firstElementChild); c.bind(document);
+}
+function openEdit(cfg, rec) {
+  formOpen({ title: (rec ? 'แก้ไข' : 'เพิ่ม') + ' ' + (cfg.formTitle || cfg.title || ''), fields: cfg.fields, rec,
+    onSave: async (data, close) => {
+      if (cfg.beforeSave) cfg.beforeSave(data, rec);
+      await call('save', { table: cfg.table, rec: data }); close(); toast('บันทึกเรียบร้อย'); await reload(true);
+    } });
+}
+
+/* =====================================================================
+   เมนู / โมดูล
+   ===================================================================== */
+const MODULES = [
+  { id: 'dashboard', t: 'แดชบอร์ดรวม', ic: '📊', g: 'ภาพรวม', tab: 'หน้าหลัก' },
+  { id: 'vehicles', t: 'ข้อมูลรถทั้งหมด', ic: '🚗', g: 'ยานพาหนะ' },
+  { id: 'usage', t: 'บันทึกการใช้รถ', ic: '📋', g: 'ยานพาหนะ', tab: 'ใช้รถ' },
+  { id: 'booking', t: 'จองรถล่วงหน้า', ic: '📅', g: 'ยานพาหนะ', tab: 'จองรถ', badge: () => isMgr() ? T('booking').filter(b => b['สถานะ'] === 'รออนุมัติ').length : 0 },
+  { id: 'maintenance', t: 'บำรุงรักษา', ic: '🔧', g: 'ยานพาหนะ' },
+  { id: 'fuel', t: 'การใช้น้ำมัน', ic: '⛽', g: 'ยานพาหนะ', roles: ['admin', 'manager'] },
+  { id: 'inspection', t: 'ตรวจสภาพรถ', ic: '🔍', g: 'ยานพาหนะ' },
+  { id: 'equipment', t: 'คลังอุปกรณ์', ic: '🧰', g: 'อุปกรณ์' },
+  { id: 'borrowing', t: 'ระบบยืม-คืน', ic: '📦', g: 'อุปกรณ์', tab: 'ยืม-คืน', badge: () => isMgr() ? T('borrowing').filter(b => ['รอรับเรื่อง', 'ครบกำหนดคืน', 'ระหว่างคืน'].includes(b['สถานะ'])).length : 0 },
+  { id: 'drivers', t: 'พนักงานขับรถ', ic: '🧑‍✈️', g: 'บุคลากร' },
+  { id: 'users', t: 'ผู้ใช้งานระบบ', ic: '👥', g: 'บุคลากร', roles: ['admin'] },
+  { id: 'departments', t: 'หน่วยงาน', ic: '🏢', g: 'บุคลากร' },
+  { id: 'reports', t: 'รายงานสรุป', ic: '📈', g: 'รายงานและระบบ', roles: ['admin', 'manager'] },
+  { id: 'notifications', t: 'ประวัติการแจ้งเตือน', ic: '🔔', g: 'รายงานและระบบ', roles: ['admin', 'manager'] },
+  { id: 'audit', t: 'ประวัติระบบ (Audit Log)', ic: '📜', g: 'รายงานและระบบ', roles: ['admin'] },
+  { id: 'settings', t: 'ตั้งค่าระบบ', ic: '⚙️', g: 'รายงานและระบบ', roles: ['admin'] }
+];
+const visibleMods = () => MODULES.filter(m => !m.roles || m.roles.includes(S.user.role));
+
+function buildNav() {
+  let g = '', h = '';
+  visibleMods().forEach(m => {
+    if (m.g !== g) { g = m.g; h += `<div class="nav-group">${esc(g)}</div>`; }
+    const n = m.badge ? m.badge() : 0;
+    h += `<a data-go="${m.id}" class="${S.page === m.id ? 'active' : ''}"><span class="ic">${m.ic}</span>${esc(m.t)}${n ? `<span class="cnt">${n}</span>` : ''}</a>`;
+  });
+  $('#nav').innerHTML = h;
+  const tabs = MODULES.filter(m => m.tab);
+  const inTabs = tabs.some(m => m.id === S.page);
+  $('#tabbar').innerHTML = tabs.map(m => `<a data-go="${m.id}" class="${S.page === m.id ? 'active' : ''}"><span class="ic">${m.ic}</span>${esc(m.tab)}</a>`).join('') +
+    `<a data-more class="${inTabs ? '' : 'active'}"><span class="ic">☰</span>เพิ่มเติม</a>`;
+}
+document.addEventListener('click', e => {
+  const a = e.target.closest('[data-go]'); if (a) { go(a.dataset.go); const sh = $('.sheet'); if (sh) { sh.remove(); $('.scrim.sh') && $('.scrim.sh').remove(); } }
+  if (e.target.closest('[data-more]')) openMore();
+});
+function openMore() {
+  const sc = document.createElement('div'); sc.className = 'scrim sh'; sc.style.zIndex = 105;
+  const sh = document.createElement('div'); sh.className = 'sheet';
+  sh.innerHTML = `<div class="grab"></div><div style="display:flex;align-items:center;gap:10px;margin-bottom:12px"><div class="avatar">${esc((S.user.name || '?').slice(0, 1))}</div><div style="flex:1"><b>${esc(S.user.name)}</b><div class="small muted">${ROLE_TH[S.user.role]}</div></div><button class="btn sm" onclick="changePw()">🔑</button><button class="btn sm" onclick="logout()">ออก</button></div>
+    <div class="sheet-grid">${visibleMods().map(m => `<a data-go="${m.id}" class="${S.page === m.id ? 'active' : ''}"><span class="ic">${m.ic}</span>${esc(m.t)}</a>`).join('')}</div>`;
+  sc.onclick = () => { sc.remove(); sh.remove(); };
+  document.body.append(sc, sh);
+}
+function go(id) {
+  if (!visibleMods().some(m => m.id === id)) id = 'dashboard';
+  S.page = id; location.hash = id; render(); window.scrollTo(0, 0);
+}
+let charts = [];
+function render() {
+  charts.forEach(c => c.destroy()); charts = [];
+  const m = MODULES.find(x => x.id === S.page);
+  $('#pageTitle').textContent = m.t;
+  buildNav();
+  const out = PAGES[S.page]();
+  $('#page').innerHTML = out.html;
+  out.bind && out.bind($('#page'));
+}
+function compose(parts) {
+  return { html: parts.map(p => typeof p === 'string' ? p : p.html).join(''), bind: root => parts.forEach(p => p && p.bind && p.bind(root)) };
+}
+
+/* =====================================================================
+   PAGES
+   ===================================================================== */
+const PAGES = {};
+
+/* ---------- 1. แดชบอร์ด ---------- */
+PAGES.dashboard = () => {
+  const V = T('vehicles'), U = T('usage'), B = T('borrowing'), M = T('maintenance'), F = T('fuel'), D = T('drivers'), BK = T('booking');
+  const ready = V.filter(v => v['สถานะ'] === 'พร้อมใช้งาน').length;
+  const out = U.filter(u => u['สถานะ'] === 'อยู่ระหว่างใช้งาน');
+  const pendB = B.filter(b => b['สถานะ'] === 'รอรับเรื่อง');
+  const overdue = B.filter(b => b['สถานะ'] === 'ครบกำหนดคืน' || (b['สถานะ'] === 'อยู่ระหว่างยืม' && b['วันที่ครบกำหนด'] && b['วันที่ครบกำหนด'] < today()));
+  const ym = today().slice(0, 7);
+  const costM = M.filter(x => String(x['วันที่']).startsWith(ym)).reduce((s, x) => s + N(x['จำนวนเงิน']), 0) + F.filter(x => String(x['วันที่']).startsWith(ym)).reduce((s, x) => s + N(x['จำนวนเงิน']), 0);
+  const lic = D.filter(d => d['สถานะ'] === 'ปฏิบัติงาน' && d['วันหมดอายุ'] && daysTo(d['วันหมดอายุ']) <= N(setting('LICENSE_ALERT_DAYS') || 30));
+  const pendBK = BK.filter(b => b['สถานะ'] === 'รออนุมัติ');
+  const alertN = overdue.length + lic.length;
+  const html = `
+  <div class="hero"><div><span class="live"><i></i>อัปเดต ${thDate(today())} ${nowTime()} น.</span>
+    <h2 style="margin-top:8px">${esc(setting('ORG_SHORT') || 'หน่วยงาน')} วันนี้ ${alertN ? `<span class="hl warn">มี ${alertN} เรื่องต้องติดตาม</span>` : '<span class="hl">เรียบร้อยดี</span>'}</h2>
+    <div class="muted">รถพร้อมใช้ ${ready}/${V.length} คัน · ออกปฏิบัติงาน ${out.length} คัน · คำขอยืมรอรับเรื่อง ${pendB.length} รายการ</div></div>
+    <div class="sp" style="flex:1"></div>
+    <div class="btns"><button class="btn pri" data-go="usage">บันทึกออกรถ →</button><button class="btn" data-go="borrowing">📦 ขอยืมอุปกรณ์</button><button class="btn" data-go="booking">📅 จองรถ</button></div></div>
+  <div class="grid g4">
+    <div class="kpi"><div class="lbl">🚗 รถทั้งหมด</div><div class="val num">${V.length}</div><div class="sub">พร้อมใช้ ${ready} · ซ่อม ${V.filter(v => v['สถานะ'] === 'ซ่อมบำรุง').length}</div></div>
+    <div class="kpi"><div class="lbl">🛣️ กำลังใช้งาน</div><div class="val num">${out.length}</div><div class="sub">ทริปเดือนนี้ ${U.filter(u => String(u['วันที่ออก']).startsWith(ym)).length} ครั้ง</div></div>
+    <div class="kpi"><div class="lbl">📦 ยืม-คืน</div><div class="val num">${B.filter(b => ['อยู่ระหว่างยืม', 'ครบกำหนดคืน'].includes(b['สถานะ'])).length}</div><div class="sub">รอรับเรื่อง ${pendB.length} · เกินกำหนด <b style="color:${overdue.length ? 'var(--st-danger)' : 'inherit'}">${overdue.length}</b></div></div>
+    <div class="kpi"><div class="lbl">💰 ค่าใช้จ่ายเดือนนี้</div><div class="val num">${baht(costM)}</div><div class="sub">${F.length ? 'น้ำมัน + ' : ''}ซ่อมบำรุง</div></div>
+  </div>
+  <div class="grid g21 mt">
+    <div class="card"><div class="card-head"><h2>ค่าใช้จ่าย 6 เดือนย้อนหลัง</h2><span class="sp" style="flex:1"></span><span class="small muted">บาท</span></div><div class="chart-box"><canvas id="cCost"></canvas></div></div>
+    <div class="card"><h2>สัดส่วนการใช้รถ (ระยะทาง)</h2><div class="chart-box"><canvas id="cShare"></canvas></div></div>
+  </div>
+  <div class="grid g3 mt">
+    <div class="card"><div class="card-head"><h2>🛣️ รถที่ออกปฏิบัติงาน</h2></div><div class="list">${out.length ? out.map(u => `<div class="li"><div class="t"><b>${esc(u['ทะเบียน'])}</b><span>${esc(u['สถานที่ไป'])} · ${thDate(u['วันที่ออก'])} ${esc(u['เวลาออก'])}</span></div>${badge('กำลังใช้งาน')}</div>`).join('') : '<div class="empty">ไม่มีรถออกนอกหน่วยงาน</div>'}</div></div>
+    <div class="card"><div class="card-head"><h2>⚠️ ต้องติดตาม</h2></div><div class="list">
+      ${overdue.map(b => `<div class="li"><div class="t"><b>${esc(b['ชื่ออุปกรณ์'])}</b><span>${esc(b['ผู้ขอยืม'])} · ครบกำหนด ${thDate(b['วันที่ครบกำหนด'])}</span></div>${badge('ครบกำหนดคืน')}</div>`).join('')}
+      ${lic.map(d => `<div class="li"><div class="t"><b>🪪 ${esc(d['ชื่อ-นามสกุล'])}</b><span>ใบขับขี่หมดอายุ ${thDate(d['วันหมดอายุ'])}</span></div>${badge(daysTo(d['วันหมดอายุ']) < 0 ? 'หมดอายุ' : 'ใกล้หมดอายุ')}</div>`).join('')}
+      ${pendBK.map(b => `<div class="li"><div class="t"><b>📅 ${esc(b['ทะเบียน'])}</b><span>${esc(b['ผู้ขอจอง'])} · ${thDate(b['วันที่ใช้'])}</span></div>${badge('รออนุมัติ')}</div>`).join('')}
+      ${!overdue.length && !lic.length && !pendBK.length ? '<div class="empty">ไม่มีรายการค้าง 👍</div>' : ''}</div></div>
+    <div class="card"><div class="card-head"><h2>📦 คำขอยืมล่าสุด</h2></div><div class="list">${B.slice().sort((a, b) => String(b['วันที่บันทึก']).localeCompare(a['วันที่บันทึก'])).slice(0, 6).map(b => `<div class="li"><div class="t"><b>${esc(b['ชื่ออุปกรณ์'])} × ${esc(b['จำนวน'])}</b><span>${esc(b['ผู้ขอยืม'])} · ${thDate(b['วันที่ขอยืม'])}</span></div>${badge(b['สถานะ'])}</div>`).join('') || '<div class="empty">ยังไม่มีคำขอ</div>'}</div></div>
+  </div>`;
+  return { html, bind: () => {
+    if (!window.Chart) return;
+    Chart.defaults.font.family = "Anuphan, 'Noto Sans Thai', sans-serif"; Chart.defaults.color = '#5f636a'; Chart.defaults.animation = false;
+    const months = []; const d = new Date(); d.setDate(1);
+    for (let i = 5; i >= 0; i--) { const x = new Date(d.getFullYear(), d.getMonth() - i, 1); months.push(x.getFullYear() + '-' + pad(x.getMonth() + 1)); }
+    const sumBy = (arr, k) => months.map(m => arr.filter(r => String(r[k]).startsWith(m)).reduce((s, r) => s + N(r['จำนวนเงิน']), 0));
+    const ds = [{ label: 'ซ่อมบำรุง', data: sumBy(M, 'วันที่'), backgroundColor: '#1d4a75', borderRadius: 6, stack: 's' }];
+    if (F.length) ds.unshift({ label: 'น้ำมัน', data: sumBy(F, 'วันที่'), backgroundColor: '#2d6aa3', borderRadius: 6, stack: 's' });
+    charts.push(new Chart($('#cCost'), { type: 'bar', data: { labels: months.map(m => TH_M[N(m.slice(5)) - 1] + ' ' + String(N(m.slice(0, 4)) + 543).slice(2)), datasets: ds },
+      options: { maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8 } } }, scales: { x: { grid: { display: false } }, y: { grid: { color: '#ebebe5' }, ticks: { callback: v => fmtN(v) } } } } }));
+    const km = {}; U.forEach(u => { km[u['ทะเบียน']] = (km[u['ทะเบียน']] || 0) + N(u['ระยะทาง(กม.)']); });
+    const ks = Object.keys(km).filter(k => km[k] > 0);
+    const pal = ['#2d6aa3', '#1d4a75', '#0f7f73', '#7b3fa0', '#8b8e94', '#3a3f47', '#9fbfdc', '#5f636a'];
+    charts.push(new Chart($('#cShare'), { type: 'doughnut', data: { labels: ks, datasets: [{ data: ks.map(k => km[k]), backgroundColor: pal, borderWidth: 2, borderColor: '#fff' }] },
+      options: { maintainAspectRatio: false, cutout: '62%', plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8, font: { size: 11 } } }, tooltip: { callbacks: { label: c => c.label + ': ' + fmtN(c.raw) + ' กม.' } } } } }));
+  } };
+};
+
+/* ---------- 2. ข้อมูลรถ ---------- */
+const VEH_TYPES = ['รถกระบะ', 'รถกระบะ 4 ประตู', 'รถตู้', 'รถเก๋ง', 'รถบรรทุกน้ำ', 'รถบรรทุก', 'รถบรรทุกเครื่องสูบน้ำ', 'รถกู้ภัยเคลื่อนที่เร็ว', 'รถจักรยานยนต์', 'เรือ'];
+PAGES.vehicles = () => {
+  const be = new Date().getFullYear() + 543;
+  return compose([crud({
+    id: 'veh', table: 'vehicles', title: 'ทะเบียนยานพาหนะ', formTitle: 'ข้อมูลรถ', filterKey: 'สถานะ', canAdd: isAdm(), canEdit: isAdm(), canDel: isAdm(), addText: 'เพิ่มรถ',
+    sort: (a, b) => String(a['ทะเบียน']).localeCompare(b['ทะเบียน'], 'th'),
+    cols: [{ k: 'ทะเบียน', f: r => `<b>${esc(r['ทะเบียน'])}</b>` }, { k: 'ยี่ห้อ', f: r => esc(r['ยี่ห้อ'] + ' ' + r['รุ่น']), x: r => r['ยี่ห้อ'] + ' ' + r['รุ่น'], l: 'ยี่ห้อ/รุ่น' }, { k: 'ประเภท' }, { k: 'สี' },
+      { k: 'อายุ', l: 'อายุ (ปี)', n: 1, f: r => r['ปีที่จดทะเบียน(พ.ศ.)'] ? (be - N(r['ปีที่จดทะเบียน(พ.ศ.)'])) : '-', x: r => r['ปีที่จดทะเบียน(พ.ศ.)'] ? be - N(r['ปีที่จดทะเบียน(พ.ศ.)']) : '' },
+      { k: 'เลขไมล์ปัจจุบัน', l: 'เลขไมล์', n: 1, f: r => fmtN(r['เลขไมล์ปัจจุบัน']) }, { k: 'หน่วยงาน' }, { k: 'สถานะ', f: r => badge(r['สถานะ']) }],
+    fields: [{ k: 'ทะเบียน', req: 1, ph: 'กข 1234 นราธิวาส' }, { k: 'ประเภท', list: VEH_TYPES, req: 1 }, { k: 'ยี่ห้อ', req: 1 }, { k: 'รุ่น' }, { k: 'สี' },
+      { k: 'ปีที่จดทะเบียน(พ.ศ.)', type: 'number', min: 2500, hint: 'ระบบคำนวณอายุการใช้งานให้' }, { k: 'เลขไมล์ปัจจุบัน', type: 'number', min: 0 },
+      { k: 'สถานะ', type: 'select', options: ['พร้อมใช้งาน', 'กำลังใช้งาน', 'ซ่อมบำรุง', 'จำหน่าย'], def: 'พร้อมใช้งาน', req: 1 },
+      { k: 'หน่วยงาน', type: 'select', options: O.depts }, { k: 'หมายเหตุ', type: 'textarea', full: 1 }]
+  })]);
+};
+
+/* ---------- 3. บันทึกการใช้รถ (แยกตามทะเบียน) ---------- */
+PAGES.usage = () => {
+  const st = S.ui.usagePlate = S.ui.usagePlate || '';
+  const V = T('vehicles'), U = T('usage');
+  const active = U.filter(u => u['สถานะ'] === 'อยู่ระหว่างใช้งาน');
+  const head = `<div class="card"><div class="card-head"><h2>เลือกรถ</h2><span class="small muted">แตะเพื่อดูบันทึกแยกตามทะเบียน</span></div>
+    <div class="chips"><span class="chip ${!st ? 'on' : ''}" data-plate="">ทุกคัน <span class="n">${U.length}</span></span>${V.map(v => `<span class="chip ${st === v['ทะเบียน'] ? 'on' : ''}" data-plate="${esc(v['ทะเบียน'])}">${active.some(a => a['ทะเบียน'] === v['ทะเบียน']) ? '🟦 ' : ''}${esc(v['ทะเบียน'])} <span class="n">${U.filter(u => u['ทะเบียน'] === v['ทะเบียน']).length}</span></span>`).join('')}</div></div>`;
+  const usageFields = [
+    { k: 'ทะเบียน', type: 'select', options: O.readyPlates, req: 1, def: () => st, onChange: (f, v) => { const veh = V.find(x => x['ทะเบียน'] === v); if (veh) f.elements['ไมล์ออก'].value = veh['เลขไมล์ปัจจุบัน']; } },
+    { k: 'พนักงานขับรถ', type: 'select', options: O.drivers, req: 1 },
+    { k: 'วันที่ออก', type: 'date', req: 1, def: today }, { k: 'เวลาออก', type: 'time', req: 1, def: nowTime },
+    { k: 'สถานที่ไป', req: 1, full: 1 }, { k: 'วัตถุประสงค์', req: 1, full: 1 },
+    { k: 'ไมล์ออก', type: 'number', req: 1, min: 0, def: () => { const v = V.find(x => x['ทะเบียน'] === st); return v ? v['เลขไมล์ปัจจุบัน'] : ''; } },
+    { k: 'จำนวนผู้โดยสาร', type: 'number', min: 0, def: 1 },
+    { k: 'ผู้ขอใช้', list: O.people, def: () => S.user.name, req: 1 }, { k: 'หมายเหตุ' },
+    { k: 'วันที่กลับ', type: 'date', editOnly: 1 }, { k: 'เวลากลับ', type: 'time', editOnly: 1 }, { k: 'ไมล์กลับ', type: 'number', editOnly: 1 }, { k: 'ระยะทาง(กม.)', type: 'number', editOnly: 1 },
+    { k: 'สถานะ', type: 'select', options: ['อยู่ระหว่างใช้งาน', 'เสร็จสิ้น', 'ยกเลิก'], editOnly: 1 }];
+  const c = crud({
+    id: 'usage', table: 'usage', title: st ? 'บันทึกการใช้รถ ' + st : 'บันทึกการใช้รถทั้งหมด', formTitle: 'บันทึกการใช้รถ', filterKey: 'สถานะ',
+    rows: () => U.filter(u => !st || u['ทะเบียน'] === st), canAdd: true, addText: 'บันทึกออกรถ', canEdit: isMgr(), canDel: isAdm(),
+    sort: (a, b) => (String(b['วันที่ออก']) + b['เวลาออก']).localeCompare(String(a['วันที่ออก']) + a['เวลาออก']),
+    cols: [{ k: 'ทะเบียน', f: r => `<b>${esc(r['ทะเบียน'])}</b>` }, { k: 'วันที่ออก', l: 'ออก', f: r => thDate(r['วันที่ออก']) + ' ' + esc(r['เวลาออก']) }, { k: 'วันที่กลับ', l: 'กลับ', f: r => r['วันที่กลับ'] ? thDate(r['วันที่กลับ']) + ' ' + esc(r['เวลากลับ']) : '-' },
+      { k: 'สถานที่ไป' }, { k: 'วัตถุประสงค์' }, { k: 'ระยะทาง(กม.)', l: 'ระยะ (กม.)', n: 1, f: r => r['ระยะทาง(กม.)'] !== '' ? fmtN(r['ระยะทาง(กม.)']) : '-' }, { k: 'ผู้ขอใช้' }, { k: 'พนักงานขับรถ', l: 'คนขับ' }, { k: 'สถานะ', f: r => badge(r['สถานะ']) }],
+    exportCols: TABLE_COLS('usage'),
+    fields: usageFields,
+    actions: r => r['สถานะ'] === 'อยู่ระหว่างใช้งาน' && (isMgr() || r['ผู้บันทึก'] === S.user.name || r['ผู้ขอใช้'] === S.user.name) ? `<button class="btn sm ok" data-act="return" data-id="${esc(r['รหัส'])}">🅿️ บันทึกคืนรถ</button>` : '',
+    onAction: (a, r) => returnCar(r)
+  });
+  return compose([head, `<div class="mt"></div>`, c, { bind: root => root.querySelectorAll('[data-plate]').forEach(ch => ch.onclick = () => { S.ui.usagePlate = ch.dataset.plate; render(); }) }]);
+};
+function returnCar(r) {
+  formOpen({ title: 'บันทึกคืนรถ ' + r['ทะเบียน'], saveText: 'บันทึกคืนรถ', rec: { 'วันที่กลับ': today(), 'เวลากลับ': nowTime() },
+    extra: `<div class="f full small muted">ออกเมื่อ ${thDate(r['วันที่ออก'])} ${esc(r['เวลาออก'])} · ไมล์ออก ${fmtN(r['ไมล์ออก'])} · ไป ${esc(r['สถานที่ไป'])}</div>`,
+    fields: [{ k: 'วันที่กลับ', type: 'date', req: 1 }, { k: 'เวลากลับ', type: 'time', req: 1 }, { k: 'ไมล์กลับ', type: 'number', req: 1, min: N(r['ไมล์ออก']), hint: 'ต้องไม่น้อยกว่า ' + fmtN(r['ไมล์ออก']) }, { k: 'หมายเหตุ' }],
+    onSave: async (d, close) => { await call('returnVehicle', { id: r['รหัส'], date: d['วันที่กลับ'], time: d['เวลากลับ'], mile: d['ไมล์กลับ'], note: d['หมายเหตุ'] }); close(); toast('บันทึกคืนรถแล้ว ระยะทาง ' + fmtN(N(d['ไมล์กลับ']) - N(r['ไมล์ออก'])) + ' กม.'); await reload(true); } });
+}
+function TABLE_COLS(key) { return (S.T[key] && S.T[key][0] ? Object.keys(S.T[key][0]).filter(k => k !== '_row') : []).map(k => ({ k })); }
+
+/* ---------- 4. จองรถล่วงหน้า ---------- */
+PAGES.booking = () => {
+  const BK = T('booking');
+  const up = BK.filter(b => b['วันที่ใช้'] >= today() && b['สถานะ'] === 'อนุมัติแล้ว').sort((a, b) => (a['วันที่ใช้'] + a['เวลาเริ่ม']).localeCompare(b['วันที่ใช้'] + b['เวลาเริ่ม']));
+  // ปฏิทิน 7 วันข้างหน้า
+  const days = [...Array(7)].map((_, i) => addDays(today(), i));
+  const cal = `<div class="card"><div class="card-head"><h2>ตารางการใช้รถ 7 วันข้างหน้า</h2></div><div class="tbl-wrap"><table><thead><tr><th>รถ</th>${days.map(d => `<th>${thDate(d)}</th>`).join('')}</tr></thead><tbody>
+    ${T('vehicles').map(v => `<tr><td><b>${esc(v['ทะเบียน'])}</b></td>${days.map(d => { const bs = BK.filter(b => b['ทะเบียน'] === v['ทะเบียน'] && b['วันที่ใช้'] === d && ['อนุมัติแล้ว', 'รออนุมัติ'].includes(b['สถานะ'])); return `<td>${bs.map(b => `<div class="badge ${b['สถานะ'] === 'อนุมัติแล้ว' ? 'b-data' : 'b-watch'}" title="${esc(b['ผู้ขอจอง'] + ' · ' + b['สถานที่ไป'])}">${esc(b['เวลาเริ่ม'])}-${esc(b['เวลาสิ้นสุด'])}</div>`).join('<br>')}</td>`; }).join('')}</tr>`).join('')}
+    </tbody></table></div></div>`;
+  const c = crud({
+    id: 'bk', table: 'booking', title: 'รายการจองรถ', formTitle: 'การจองรถ', filterKey: 'สถานะ', filterOpts: ['รออนุมัติ', 'อนุมัติแล้ว', 'ไม่อนุมัติ', 'ยกเลิก'], canAdd: true, addText: 'จองรถ', canEdit: isMgr(), canDel: isAdm(),
+    sort: (a, b) => (b['วันที่ใช้'] + b['เวลาเริ่ม']).localeCompare(a['วันที่ใช้'] + a['เวลาเริ่ม']),
+    cols: [{ k: 'วันที่ใช้', f: r => `<b>${thDate(r['วันที่ใช้'])}</b><div class="small muted">${esc(r['เวลาเริ่ม'])}-${esc(r['เวลาสิ้นสุด'])}</div>` }, { k: 'ทะเบียน' }, { k: 'ผู้ขอจอง', f: r => esc(r['ผู้ขอจอง']) + `<div class="small muted">${esc(r['หน่วยงาน'])}</div>` },
+      { k: 'สถานที่ไป' }, { k: 'วัตถุประสงค์' }, { k: 'พนักงานขับรถ', l: 'คนขับ' }, { k: 'สถานะ', f: r => badge(r['สถานะ']) + (r['ผู้อนุมัติ'] ? `<div class="small muted">${esc(r['ผู้อนุมัติ'])}</div>` : '') }],
+    exportCols: TABLE_COLS('booking'),
+    fields: [{ k: 'ทะเบียน', type: 'select', options: O.plates, req: 1 }, { k: 'วันที่ใช้', type: 'date', req: 1, def: () => addDays(today(), 1), min: today() },
+      { k: 'เวลาเริ่ม', type: 'time', req: 1, def: '08:30' }, { k: 'เวลาสิ้นสุด', type: 'time', req: 1, def: '16:30' },
+      { k: 'สถานที่ไป', req: 1, full: 1 }, { k: 'วัตถุประสงค์', req: 1, full: 1 },
+      { k: 'ผู้ขอจอง', list: O.people, def: () => S.user.name, req: 1 }, { k: 'หน่วยงาน', type: 'select', options: O.depts, def: () => S.user.dept },
+      { k: 'จำนวนผู้โดยสาร', type: 'number', min: 1, def: 1 }, { k: 'พนักงานขับรถ', type: 'select', options: O.drivers }, { k: 'หมายเหตุ', full: 1 }],
+    actions: r => isMgr() && r['สถานะ'] === 'รออนุมัติ' ? `<button class="btn sm ok" data-act="อนุมัติแล้ว" data-id="${esc(r['รหัส'])}">อนุมัติ</button><button class="btn sm danger" data-act="ไม่อนุมัติ" data-id="${esc(r['รหัส'])}">ไม่อนุมัติ</button>` : '',
+    onAction: async (st, r) => {
+      if (!await confirmBox(st + ' การจอง ' + r['ทะเบียน'] + ' วันที่ ' + r['วันที่ใช้'] + ' ?', st, st === 'ไม่อนุมัติ')) return;
+      try { await call('bookingStatus', { id: r['รหัส'], status: st }); toast('บันทึกผลแล้ว'); await reload(true); } catch (e) { toast(e.message, true); }
+    }
+  });
+  const kpi = `<div class="grid g4" style="margin-bottom:16px">
+    <div class="kpi"><div class="lbl">รออนุมัติ</div><div class="val">${BK.filter(b => b['สถานะ'] === 'รออนุมัติ').length}</div></div>
+    <div class="kpi"><div class="lbl">อนุมัติแล้ว (กำลังจะถึง)</div><div class="val">${up.length}</div></div>
+    <div class="kpi"><div class="lbl">จองเดือนนี้</div><div class="val">${BK.filter(b => String(b['วันที่ใช้']).startsWith(today().slice(0, 7))).length}</div></div>
+    <div class="kpi"><div class="lbl">ถัดไป</div><div class="val" style="font-size:18px">${up[0] ? esc(up[0]['ทะเบียน']) : '-'}</div><div class="sub">${up[0] ? thDate(up[0]['วันที่ใช้']) + ' ' + esc(up[0]['เวลาเริ่ม']) : ''}</div></div></div>`;
+  return compose([kpi, c, `<div class="mt"></div>`, cal]);
+};
+
+/* ---------- 5. บำรุงรักษา ---------- */
+PAGES.maintenance = () => {
+  const M = T('maintenance'), y = today().slice(0, 4);
+  const yr = M.filter(m => String(m['วันที่']).startsWith(y));
+  const tot = yr.reduce((s, m) => s + N(m['จำนวนเงิน']), 0);
+  const byType = {}; yr.forEach(m => byType[m['ประเภท']] = (byType[m['ประเภท']] || 0) + N(m['จำนวนเงิน']));
+  const byCar = {}; yr.forEach(m => byCar[m['ทะเบียน']] = (byCar[m['ทะเบียน']] || 0) + N(m['จำนวนเงิน']));
+  const top = Object.entries(byCar).sort((a, b) => b[1] - a[1])[0];
+  const due = T('vehicles').filter(v => { const last = M.filter(m => m['ทะเบียน'] === v['ทะเบียน'] && N(m['ครั้งถัดไป(ไมล์)'])).sort((a, b) => String(b['วันที่']).localeCompare(a['วันที่']))[0]; return last && N(v['เลขไมล์ปัจจุบัน']) >= N(last['ครั้งถัดไป(ไมล์)']) - 500; });
+  const kpi = `<div class="grid g4" style="margin-bottom:16px">
+    <div class="kpi"><div class="lbl">ค่าซ่อมบำรุงปี ${N(y) + 543}</div><div class="val">${baht(tot)}</div><div class="sub">${yr.length} รายการ</div></div>
+    <div class="kpi"><div class="lbl">เฉลี่ยต่อครั้ง</div><div class="val">${baht(yr.length ? tot / yr.length : 0)}</div></div>
+    <div class="kpi"><div class="lbl">รถที่ค่าซ่อมสูงสุด</div><div class="val" style="font-size:18px">${top ? esc(top[0]) : '-'}</div><div class="sub">${top ? baht(top[1]) : ''}</div></div>
+    <div class="kpi"><div class="lbl">ใกล้ถึงระยะเช็ค</div><div class="val">${due.length}</div><div class="sub">${due.map(v => esc(v['ทะเบียน'])).join(', ') || 'ไม่มี'}</div></div></div>
+    ${Object.keys(byType).length ? `<div class="card" style="margin-bottom:16px"><h2>แยกตามประเภท (ปีนี้)</h2>${Object.entries(byType).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div style="display:flex;gap:12px;align-items:center;margin:6px 0"><div style="width:180px" class="small">${esc(k)}</div><div class="bar" style="flex:1"><i style="width:${tot ? v / tot * 100 : 0}%"></i></div><div class="small num" style="width:90px;text-align:right">${baht(v)}</div></div>`).join('')}</div>` : ''}`;
+  return compose([kpi, crud({
+    id: 'mt', table: 'maintenance', title: 'ประวัติการบำรุงรักษา', formTitle: 'การบำรุงรักษา', filterKey: 'ทะเบียน', canAdd: isMgr(), canEdit: isMgr(), canDel: isAdm(),
+    sort: (a, b) => String(b['วันที่']).localeCompare(a['วันที่']),
+    cols: [{ k: 'วันที่', f: r => thDate(r['วันที่']) }, { k: 'ทะเบียน', f: r => `<b>${esc(r['ทะเบียน'])}</b>` }, { k: 'ประเภท' }, { k: 'รายการ' }, { k: 'ร้าน/อู่' }, { k: 'เลขใบเสร็จ', l: 'ใบเสร็จ' },
+      { k: 'จำนวนเงิน', n: 1, f: r => baht(r['จำนวนเงิน']) }, { k: 'สถานะ', f: r => badge(r['สถานะ']) }],
+    exportCols: TABLE_COLS('maintenance'),
+    fields: [{ k: 'ทะเบียน', type: 'select', options: O.plates, req: 1 }, { k: 'วันที่', type: 'date', req: 1, def: today },
+      { k: 'ประเภท', type: 'select', options: ['บำรุงรักษาตามระยะ', 'ซ่อมแซม', 'เปลี่ยนยาง', 'เปลี่ยนแบตเตอรี่', 'ต่อภาษี/พ.ร.บ.', 'ประกันภัย', 'อื่น ๆ'], req: 1 },
+      { k: 'รายการ', req: 1 }, { k: 'ร้าน/อู่' }, { k: 'เลขใบเสร็จ' }, { k: 'จำนวนเงิน', type: 'number', req: 1, min: 0 }, { k: 'ผู้ดำเนินการ', list: O.people, def: () => S.user.name },
+      { k: 'ไมล์ขณะซ่อม', type: 'number', min: 0 }, { k: 'ครั้งถัดไป(ไมล์)', type: 'number', min: 0, hint: 'ระบบเตือนเมื่อใกล้ถึง' },
+      { k: 'สถานะ', type: 'select', options: ['เสร็จสิ้น', 'กำลังซ่อม', 'รอดำเนินการ'], def: 'เสร็จสิ้น', req: 1 }, { k: 'หมายเหตุ' }]
+  })]);
+};
+
+/* ---------- 6. น้ำมัน + โควต้า ---------- */
+PAGES.fuel = () => {
+  const tab = S.ui.fuelTab = S.ui.fuelTab || 'q';
+  const ym = S.ui.fuelYm = S.ui.fuelYm || today().slice(0, 7);
+  const y = N(ym.slice(0, 4)), m = N(ym.slice(5, 7));
+  const F = T('fuel'), Q = T('fuelQuota'), def = N(setting('FUEL_QUOTA_DEFAULT')), alertP = N(setting('FUEL_ALERT_PERCENT') || 80);
+  const monthF = F.filter(f => String(f['วันที่']).startsWith(ym));
+  const cards = T('vehicles').map(v => {
+    const q = Q.find(x => x['ทะเบียน'] === v['ทะเบียน'] && N(x['เดือน']) === m && N(x['ปี(พ.ศ.)']) === y + 543);
+    const quota = q ? N(q['โควต้า(ลิตร)']) : def;
+    const used = monthF.filter(f => f['ทะเบียน'] === v['ทะเบียน']).reduce((s, f) => s + N(f['จำนวนลิตร']), 0);
+    const money = monthF.filter(f => f['ทะเบียน'] === v['ทะเบียน']).reduce((s, f) => s + N(f['จำนวนเงิน']), 0);
+    const pct = quota ? used / quota * 100 : 0;
+    return `<div class="card" style="margin:0"><div style="display:flex;justify-content:space-between;align-items:baseline"><b>${esc(v['ทะเบียน'])}</b><span class="small muted">${q ? 'โควต้าที่กำหนด' : 'โควต้าเริ่มต้น'}</span></div>
+      <div class="small muted">${esc(v['ประเภท'])}</div>
+      <div style="display:flex;justify-content:space-between;margin:10px 0 6px"><span class="num"><b style="font-size:20px">${fmtN(used, 1)}</b> / ${fmtN(quota)} ลิตร</span><b class="num" style="color:${pct >= 100 ? 'var(--st-danger)' : pct >= alertP ? 'var(--st-warn)' : 'var(--ink)'}">${fmtN(pct)}%</b></div>
+      <div class="bar ${pct >= 100 ? 'danger' : pct >= alertP ? 'warn' : ''}"><i style="width:${Math.min(100, pct)}%"></i></div>
+      <div class="small muted" style="margin-top:6px">คงเหลือ ${fmtN(Math.max(0, quota - used), 1)} ลิตร · ใช้จ่าย ${baht(money)}${q && N(q['งบประมาณ(บาท)']) ? ' / งบ ' + baht(q['งบประมาณ(บาท)']) : ''}</div></div>`;
+  }).join('');
+  const totL = monthF.reduce((s, f) => s + N(f['จำนวนลิตร']), 0), totB = monthF.reduce((s, f) => s + N(f['จำนวนเงิน']), 0);
+  const head = `<div class="card"><div class="card-head"><div class="seg"><button class="${tab === 'q' ? 'on' : ''}" data-ft="q">โควต้า/เดือน</button><button class="${tab === 'f' ? 'on' : ''}" data-ft="f">บันทึกเติมน้ำมัน</button><button class="${tab === 's' ? 'on' : ''}" data-ft="s">กำหนดโควต้า</button></div>
+    <span style="flex:1"></span><div class="f" style="flex-direction:row;align-items:center;gap:8px"><label>เดือน</label><input type="month" value="${ym}" id="fuelYm" style="min-height:36px;width:auto"></div></div>
+    <div class="grid g4"><div class="kpi" style="background:var(--card-2)"><div class="lbl">ลิตรรวม ${TH_MF[m - 1]}</div><div class="val">${fmtN(totL, 1)}</div></div><div class="kpi" style="background:var(--card-2)"><div class="lbl">ค่าน้ำมัน</div><div class="val">${baht(totB)}</div></div>
+    <div class="kpi" style="background:var(--card-2)"><div class="lbl">ราคาเฉลี่ย/ลิตร</div><div class="val">${totL ? fmtN(totB / totL, 2) : '-'}</div></div><div class="kpi" style="background:var(--card-2)"><div class="lbl">จำนวนครั้งที่เติม</div><div class="val">${monthF.length}</div></div></div></div><div class="mt"></div>`;
+  let body;
+  if (tab === 'q') body = `<div class="grid g3">${cards}</div>`;
+  else if (tab === 'f') body = crud({
+    id: 'fuel', table: 'fuel', title: 'บันทึกการเติมน้ำมัน', formTitle: 'การเติมน้ำมัน', filterKey: 'ทะเบียน', canAdd: isAdm(), canEdit: isAdm(), canDel: isAdm(), addText: 'บันทึกเติมน้ำมัน',
+    sort: (a, b) => String(b['วันที่']).localeCompare(a['วันที่']),
+    cols: [{ k: 'วันที่', f: r => thDate(r['วันที่']) }, { k: 'ทะเบียน', f: r => `<b>${esc(r['ทะเบียน'])}</b>` }, { k: 'ชนิดน้ำมัน' }, { k: 'จำนวนลิตร', l: 'ลิตร', n: 1, f: r => fmtN(r['จำนวนลิตร'], 2) },
+      { k: 'ราคา/ลิตร', n: 1, f: r => fmtN(r['ราคา/ลิตร'], 2) }, { k: 'จำนวนเงิน', n: 1, f: r => baht(r['จำนวนเงิน']) }, { k: 'ปั๊ม' }, { k: 'ผู้บันทึก' }],
+    exportCols: TABLE_COLS('fuel'),
+    fields: [{ k: 'ทะเบียน', type: 'select', options: O.plates, req: 1 }, { k: 'วันที่', type: 'date', req: 1, def: today },
+      { k: 'ชนิดน้ำมัน', type: 'select', options: ['ดีเซล B7', 'ดีเซล B20', 'ดีเซลพรีเมียม', 'แก๊สโซฮอล์ 91', 'แก๊สโซฮอล์ 95', 'E20', 'เบนซิน 95'], def: 'ดีเซล B7', req: 1 },
+      { k: 'จำนวนลิตร', type: 'number', req: 1, min: 0 }, { k: 'ราคา/ลิตร', type: 'number', req: 1, min: 0, hint: 'ระบบคำนวณจำนวนเงินให้' },
+      { k: 'ปั๊ม' }, { k: 'ไมล์ขณะเติม', type: 'number', min: 0 }, { k: 'เลขใบเสร็จ' }, { k: 'หมายเหตุ', full: 1 }]
+  });
+  else body = crud({
+    id: 'fq', table: 'fuelQuota', title: 'กำหนดโควต้าน้ำมันรายเดือน', formTitle: 'โควต้าน้ำมัน', filterKey: 'ทะเบียน', canAdd: isAdm(), canEdit: isAdm(), canDel: isAdm(), addText: 'กำหนดโควต้า',
+    sort: (a, b) => (N(b['ปี(พ.ศ.)']) * 100 + N(b['เดือน'])) - (N(a['ปี(พ.ศ.)']) * 100 + N(a['เดือน'])),
+    cols: [{ k: 'ทะเบียน' }, { k: 'เดือน', f: r => TH_MF[N(r['เดือน']) - 1] || esc(r['เดือน']) }, { k: 'ปี(พ.ศ.)', l: 'ปี' }, { k: 'โควต้า(ลิตร)', n: 1, f: r => fmtN(r['โควต้า(ลิตร)']) }, { k: 'งบประมาณ(บาท)', n: 1, f: r => baht(r['งบประมาณ(บาท)']) }, { k: 'หมายเหตุ' }],
+    fields: [{ k: 'ทะเบียน', type: 'select', options: O.plates, req: 1 }, { k: 'เดือน', type: 'select', options: TH_MF.map((l, i) => ({ v: i + 1, l })), def: m, req: 1 },
+      { k: 'ปี(พ.ศ.)', type: 'number', def: y + 543, req: 1 }, { k: 'โควต้า(ลิตร)', type: 'number', req: 1, min: 0, def: def }, { k: 'งบประมาณ(บาท)', type: 'number', min: 0 }, { k: 'หมายเหตุ' }]
+  });
+  return compose([head, body, { bind: root => {
+    root.querySelectorAll('[data-ft]').forEach(b => b.onclick = () => { S.ui.fuelTab = b.dataset.ft; render(); });
+    $('#fuelYm').onchange = e => { S.ui.fuelYm = e.target.value || today().slice(0, 7); render(); };
+  } }]);
+};
+
+/* ---------- 7. ตรวจสภาพรถ ---------- */
+PAGES.inspection = () => {
+  const I = T('inspection'), items = S.inspect;
+  const last = T('vehicles').map(v => ({ v, i: I.filter(x => x['ทะเบียน'] === v['ทะเบียน']).sort((a, b) => String(b['วันที่ตรวจ']).localeCompare(a['วันที่ตรวจ']))[0] }));
+  const head = `<div class="card"><div class="card-head"><h2>ผลตรวจล่าสุดของรถแต่ละคัน</h2><span class="small muted">Checklist ${items.length} รายการ</span></div><div class="grid g4">
+    ${last.map(({ v, i }) => `<div class="kpi" style="background:var(--card-2)"><div style="display:flex;justify-content:space-between"><b>${esc(v['ทะเบียน'])}</b>${i ? badge(i['ผลตรวจ']) : badge('ยังไม่ตรวจ')}</div>
+      <div class="small muted">${i ? 'ตรวจ ' + thDate(i['วันที่ตรวจ']) + ' (' + Math.abs(daysTo(i['วันที่ตรวจ'])) + ' วันก่อน)' : '-'}</div>
+      ${i ? `<div class="small" style="margin-top:6px;color:var(--st-warn)">${items.filter(k => i[k] && i[k] !== 'ปกติ').map(esc).join(' · ')}</div>` : ''}</div>`).join('')}</div></div><div class="mt"></div>`;
+  return compose([head, crud({
+    id: 'insp', table: 'inspection', title: 'ประวัติการตรวจสภาพ', formTitle: 'ตรวจสภาพรถ', filterKey: 'ผลตรวจ', canAdd: true, addText: 'ตรวจสภาพรถ', canEdit: isMgr(), canDel: isAdm(),
+    sort: (a, b) => String(b['วันที่ตรวจ']).localeCompare(a['วันที่ตรวจ']),
+    cols: [{ k: 'วันที่ตรวจ', f: r => thDate(r['วันที่ตรวจ']) }, { k: 'ทะเบียน', f: r => `<b>${esc(r['ทะเบียน'])}</b>` }, { k: 'ผู้ตรวจ' },
+      { k: 'รายการผิดปกติ', f: r => { const bad = items.filter(k => r[k] && r[k] !== 'ปกติ'); return bad.length ? bad.map(k => `<span class="badge b-warn">${esc(k)}</span>`).join(' ') : `<span class="muted">ปกติทุกรายการ</span>`; }, x: r => items.filter(k => r[k] && r[k] !== 'ปกติ').join(', ') },
+      { k: 'ผลตรวจ', f: r => badge(r['ผลตรวจ']) }, { k: 'หมายเหตุ' }],
+    exportCols: TABLE_COLS('inspection'),
+    fields: [{ k: 'ทะเบียน', type: 'select', options: O.plates, req: 1 }, { k: 'วันที่ตรวจ', type: 'date', req: 1, def: today },
+      { k: 'ผู้ตรวจ', list: O.people, def: () => S.user.name, full: 1 },
+      ...items.map(k => ({ k, type: 'seg', options: ['ปกติ', 'ต้องแก้ไข'] })),
+      { k: 'หมายเหตุ', type: 'textarea', full: 1 }]
+  })]);
+};
+
+/* ---------- 8. คลังอุปกรณ์ ---------- */
+PAGES.equipment = () => {
+  const tab = S.ui.eqTab = S.ui.eqTab || 'e';
+  const E = T('equipment');
+  const val = E.reduce((s, e) => s + N(e['มูลค่า']), 0);
+  const kpi = `<div class="grid g4" style="margin-bottom:16px">
+    <div class="kpi"><div class="lbl">รายการครุภัณฑ์</div><div class="val">${E.length}</div><div class="sub">${E.reduce((s, e) => s + N(e['จำนวน']), 0)} ชิ้นรวม</div></div>
+    <div class="kpi"><div class="lbl">มูลค่ารวม</div><div class="val">${baht(val)}</div></div>
+    <div class="kpi"><div class="lbl">พร้อมใช้งาน / ถูกยืม</div><div class="val">${E.filter(e => e['สถานะ'] === 'พร้อมใช้งาน').length} / ${E.filter(e => e['สถานะ'] === 'ถูกยืม').length}</div></div>
+    <div class="kpi"><div class="lbl">ชำรุด/ส่งซ่อม</div><div class="val" style="color:${E.some(e => e['สถานะ'] === 'ชำรุด') ? 'var(--st-warn)' : 'inherit'}">${E.filter(e => ['ชำรุด', 'ส่งซ่อม'].includes(e['สถานะ'])).length}</div></div></div>
+    <div class="seg" style="margin-bottom:12px"><button class="${tab === 'e' ? 'on' : ''}" data-et="e">อุปกรณ์</button><button class="${tab === 'c' ? 'on' : ''}" data-et="c">หมวดหมู่</button></div>`;
+  const body = tab === 'e' ? crud({
+    id: 'eq', table: 'equipment', title: 'คลังอุปกรณ์/ครุภัณฑ์', formTitle: 'อุปกรณ์', filterKey: 'หมวดหมู่', canAdd: isAdm(), canEdit: isAdm(), canDel: isAdm(), addText: 'เพิ่มอุปกรณ์',
+    sort: (a, b) => String(a['รหัสครุภัณฑ์']).localeCompare(b['รหัสครุภัณฑ์']),
+    cols: [{ k: 'รหัสครุภัณฑ์', f: r => `<span class="small num">${esc(r['รหัสครุภัณฑ์'])}</span>` }, { k: 'ชื่ออุปกรณ์', f: r => `<b>${esc(r['ชื่ออุปกรณ์'])}</b><div class="small muted">${esc([r['ยี่ห้อ'], r['รุ่น']].filter(x => x && x !== '-').join(' '))}</div>` },
+      { k: 'หมวดหมู่' }, { k: 'จำนวน', n: 1, f: r => esc(r['จำนวน'] + ' ' + r['หน่วยนับ']) }, { k: 'ที่เก็บ' }, { k: 'มูลค่า', n: 1, f: r => baht(r['มูลค่า']) }, { k: 'สถานะ', f: r => badge(r['สถานะ']) }],
+    exportCols: TABLE_COLS('equipment'),
+    actions: r => r['สถานะ'] === 'พร้อมใช้งาน' ? `<button class="btn sm" data-act="borrow" data-id="${esc(r['รหัส'])}">ขอยืม</button>` : '',
+    onAction: (a, r) => borrowForm(r['รหัส']),
+    fields: [{ k: 'รหัสครุภัณฑ์', req: 1 }, { k: 'ชื่ออุปกรณ์', req: 1 }, { k: 'หมวดหมู่', type: 'select', options: O.cats, req: 1 }, { k: 'ยี่ห้อ' }, { k: 'รุ่น' }, { k: 'Serial' },
+      { k: 'จำนวน', type: 'number', min: 0, def: 1, req: 1 }, { k: 'หน่วยนับ', list: ['เครื่อง', 'ชิ้น', 'ตัว', 'ชุด', 'ลำ', 'หลัง', 'อัน'], def: 'เครื่อง' },
+      { k: 'สถานะ', type: 'select', options: ['พร้อมใช้งาน', 'ถูกยืม', 'ชำรุด', 'ส่งซ่อม', 'จำหน่าย'], def: 'พร้อมใช้งาน', req: 1 }, { k: 'ที่เก็บ' },
+      { k: 'มูลค่า', type: 'number', min: 0, hint: 'บาท' }, { k: 'วันที่จัดซื้อ', type: 'date' }, { k: 'หมายเหตุ', type: 'textarea', full: 1 }]
+  }) : crud({
+    id: 'cat', table: 'categories', title: 'หมวดอุปกรณ์', formTitle: 'หมวดอุปกรณ์', canAdd: isAdm(), canEdit: isAdm(), canDel: isAdm(), addText: 'เพิ่มหมวด', sort: false,
+    cols: [{ k: 'ชื่อหมวด', f: r => `<b>${esc(r['ชื่อหมวด'])}</b>` }, { k: 'คำอธิบาย' }, { k: 'จำนวนรายการ', n: 1, f: r => E.filter(e => e['หมวดหมู่'] === r['ชื่อหมวด']).length }],
+    fields: [{ k: 'ชื่อหมวด', req: 1, full: 1 }, { k: 'คำอธิบาย', type: 'textarea', full: 1 }]
+  });
+  return compose([kpi, body, { bind: root => root.querySelectorAll('[data-et]').forEach(b => b.onclick = () => { S.ui.eqTab = b.dataset.et; render(); }) }]);
+};
+
+/* ---------- 9. ยืม-คืน (workflow 7 สถานะ) ---------- */
+function nextSteps(st) {
+  return ({ 'รอรับเรื่อง': ['รับเรื่องแล้ว', 'ยกเลิก'], 'รับเรื่องแล้ว': ['อยู่ระหว่างยืม', 'ยกเลิก'], 'อยู่ระหว่างยืม': ['ระหว่างคืน', 'ครบกำหนดคืน'], 'ครบกำหนดคืน': ['ระหว่างคืน'], 'ระหว่างคืน': ['คืนเสร็จสิ้น'] })[st] || [];
+}
+const STEP_LABEL = { 'รับเรื่องแล้ว': '✅ รับเรื่อง', 'อยู่ระหว่างยืม': '📦 ส่งมอบอุปกรณ์', 'ระหว่างคืน': '🔄 รับคืน/ตรวจสภาพ', 'คืนเสร็จสิ้น': '✔️ คืนเสร็จสิ้น', 'ครบกำหนดคืน': '⏰ แจ้งครบกำหนด', 'ยกเลิก': '✕ ยกเลิก' };
+function borrowForm(eqId) {
+  const days = N(setting('BORROW_DAYS_DEFAULT') || 7);
+  formOpen({ title: 'ขอยืมอุปกรณ์', saveText: 'ส่งคำขอยืม', rec: {},
+    fields: [{ k: 'รหัสอุปกรณ์', label: 'อุปกรณ์', type: 'select', options: O.eqReady, req: 1, full: 1, def: eqId || '' },
+      { k: 'จำนวน', type: 'number', min: 1, def: 1, req: 1 }, { k: 'วัตถุประสงค์', req: 1 },
+      { k: 'ผู้ขอยืม', list: O.people, def: () => S.user.name, req: 1 }, { k: 'หน่วยงาน', type: 'select', options: O.depts, def: () => S.user.dept, req: 1 },
+      { k: 'เบอร์ติดต่อ', type: 'tel', def: () => S.user.phone || '' },
+      { k: 'วันที่ต้องการรับ', type: 'date', req: 1, def: today, min: today(), onChange: (f, v) => { if (v) f.elements['วันที่ครบกำหนด'].value = addDays(v, days); } },
+      { k: 'วันที่ครบกำหนด', type: 'date', req: 1, def: () => addDays(today(), days), hint: 'ค่าเริ่มต้น ' + days + ' วัน' }, { k: 'หมายเหตุ', full: 1 }],
+    onSave: async (d, close) => {
+      if (d['วันที่ครบกำหนด'] < d['วันที่ต้องการรับ']) throw new Error('วันครบกำหนดต้องไม่ก่อนวันรับ');
+      await call('save', { table: 'borrowing', rec: d }); close(); toast('ส่งคำขอยืมแล้ว รอเจ้าหน้าที่รับเรื่อง'); S.page = 'borrowing'; await reload(true);
+    } });
+}
+function borrowDetail(r) {
+  const flow = S.flow.filter(s => s !== 'ยกเลิก' && s !== 'ครบกำหนดคืน');
+  const ci = flow.indexOf(r['สถานะ'] === 'ครบกำหนดคืน' ? 'อยู่ระหว่างยืม' : r['สถานะ']);
+  const own = r['ผู้บันทึก'] === S.user.name || r['ผู้ขอยืม'] === S.user.name;
+  const steps = isMgr() ? nextSteps(r['สถานะ']) : (own && r['สถานะ'] === 'รอรับเรื่อง' ? ['ยกเลิก'] : []);
+  const row = (k, v) => `<div style="display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--line)"><span class="muted small">${esc(k)}</span><b style="text-align:right">${v}</b></div>`;
+  const m = modal({ title: 'คำขอยืม ' + r['รหัส'], body: `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="font-size:20px">${esc(r['ชื่ออุปกรณ์'])} × ${esc(r['จำนวน'])}</h3>${badge(r['สถานะ'])}</div>
+    ${r['สถานะ'] === 'ยกเลิก' ? '' : `<div class="stepper">${flow.map((s, i) => `<div class="step ${i < ci ? 'done' : i === ci ? 'cur' : ''}">${i + 1}. ${esc(s)}</div>`).join('')}</div>`}
+    ${r['สถานะ'] === 'ครบกำหนดคืน' ? '<div class="badge b-danger" style="margin-bottom:8px">⏰ เลยกำหนดคืนแล้ว</div>' : ''}
+    ${row('ผู้ขอยืม', esc(r['ผู้ขอยืม']) + ' · ' + esc(r['หน่วยงาน']))}${row('เบอร์ติดต่อ', esc(r['เบอร์ติดต่อ']) || '-')}${row('วัตถุประสงค์', esc(r['วัตถุประสงค์']))}
+    ${row('วันที่ขอยืม', thDate(r['วันที่ขอยืม']))}${row('วันที่ต้องการรับ', thDate(r['วันที่ต้องการรับ']))}${row('วันที่ครบกำหนด', thDate(r['วันที่ครบกำหนด']))}
+    ${row('วันที่คืนจริง', r['วันที่คืนจริง'] ? thDate(r['วันที่คืนจริง']) : '-')}${row('ผู้รับเรื่อง', esc(r['ผู้รับเรื่อง']) || '-')}${row('หมายเหตุ', esc(r['หมายเหตุ']) || '-')}
+    ${steps.length ? `<div class="f full mt"><label>หมายเหตุประกอบการเปลี่ยนสถานะ (ถ้ามี)</label><input id="bNote"></div>` : ''}`,
+    foot: steps.map(s => `<button class="btn ${s === 'ยกเลิก' ? 'danger' : s === 'คืนเสร็จสิ้น' ? 'ok' : 'pri'}" data-st="${esc(s)}">${esc(STEP_LABEL[s] || s)}</button>`).join('') || '<button class="btn" data-x>ปิด</button>' });
+  m.el.querySelectorAll('[data-st]').forEach(b => b.onclick = async () => {
+    const st = b.dataset.st;
+    if (!await confirmBox('เปลี่ยนสถานะเป็น "' + st + '" ? ระบบจะแจ้งเตือนเข้ากลุ่ม LINE', 'ยืนยัน', st === 'ยกเลิก')) return;
+    try { await call('borrowStatus', { id: r['รหัส'], status: st, note: (m.el.querySelector('#bNote') || {}).value || '' }); m.close(); toast('อัปเดตสถานะ: ' + st); await reload(true); } catch (e) { toast(e.message, true); }
+  });
+}
+PAGES.borrowing = () => {
+  const B = T('borrowing'), flow = S.flow;
+  const kpi = `<div class="card"><div class="card-head"><h2>สถานะคำขอยืม</h2><span style="flex:1"></span><button class="btn pri" id="newBorrow">＋ ขอยืมอุปกรณ์</button></div>
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr))">${flow.map(s => `<div class="kpi" style="background:var(--card-2);padding:12px 16px;cursor:pointer" data-bf="${esc(s)}"><div class="lbl">${badge(s)}</div><div class="val" style="font-size:24px">${B.filter(b => b['สถานะ'] === s).length}</div></div>`).join('')}</div></div><div class="mt"></div>`;
+  const c = crud({
+    id: 'br', table: 'borrowing', title: 'รายการยืม-คืน', filterKey: 'สถานะ', filterOpts: flow, canAdd: false, canEdit: false, canDel: isAdm(),
+        cols: [{ k: 'รหัส', f: r => `<span class="small num">${esc(r['รหัส'])}</span>` }, { k: 'ชื่ออุปกรณ์', l: 'อุปกรณ์', f: r => `<b>${esc(r['ชื่ออุปกรณ์'])}</b> × ${esc(r['จำนวน'])}` },
+      { k: 'ผู้ขอยืม', f: r => esc(r['ผู้ขอยืม']) + `<div class="small muted">${esc(r['หน่วยงาน'])}</div>` }, { k: 'วัตถุประสงค์' },
+      { k: 'วันที่ต้องการรับ', l: 'รับ', f: r => thDate(r['วันที่ต้องการรับ']) },
+      { k: 'วันที่ครบกำหนด', l: 'ครบกำหนด', f: r => { const late = ['อยู่ระหว่างยืม', 'ครบกำหนดคืน'].includes(r['สถานะ']) && r['วันที่ครบกำหนด'] < today(); return `<span style="${late ? 'color:var(--st-danger);font-weight:700' : ''}">${thDate(r['วันที่ครบกำหนด'])}</span>`; } },
+      { k: 'สถานะ', f: r => badge(r['สถานะ']) }],
+    exportCols: TABLE_COLS('borrowing'),
+    actions: r => `<button class="btn sm ${isMgr() && nextSteps(r['สถานะ']).length ? 'pri' : ''}" data-act="open" data-id="${esc(r['รหัส'])}">${isMgr() && nextSteps(r['สถานะ']).length ? 'ดำเนินการ' : 'รายละเอียด'}</button>`,
+    onAction: (a, r) => borrowDetail(r)
+  });
+  return compose([kpi, c, { bind: root => {
+    $('#newBorrow').onclick = () => borrowForm();
+    root.querySelectorAll('[data-bf]').forEach(k => k.onclick = () => { S.ui.br = Object.assign(S.ui.br || {}, { f: k.dataset.bf, p: 0 }); render(); });
+  } }]);
+};
+
+/* ---------- 10. พนักงานขับรถ ---------- */
+PAGES.drivers = () => {
+  const al = N(setting('LICENSE_ALERT_DAYS') || 30);
+  const exp = r => { if (!r['วันหมดอายุ']) return '-'; const d = daysTo(r['วันหมดอายุ']); return thDate(r['วันหมดอายุ']) + ' ' + (d < 0 ? badge('หมดอายุ') : d <= al ? `<span class="badge b-watch">อีก ${d} วัน</span>` : ''); };
+  const D = T('drivers');
+  const warn = D.filter(r => r['วันหมดอายุ'] && daysTo(r['วันหมดอายุ']) <= al && r['สถานะ'] === 'ปฏิบัติงาน');
+  return compose([warn.length ? `<div class="card" style="border-color:#f3c2cd;margin-bottom:16px"><b style="color:var(--st-danger)">🪪 ใบขับขี่หมดอายุ/ใกล้หมดอายุ ${warn.length} คน</b><div class="small muted">${warn.map(r => esc(r['ชื่อ-นามสกุล']) + ' (' + thDate(r['วันหมดอายุ']) + ')').join(' · ')}</div></div>` : '',
+    crud({
+      id: 'drv', table: 'drivers', title: 'ทะเบียนพนักงานขับรถ', formTitle: 'พนักงานขับรถ', filterKey: 'สถานะ', canAdd: isAdm(), canEdit: isAdm(), canDel: isAdm(), addText: 'เพิ่มคนขับ',
+      sort: (a, b) => String(a['ชื่อ-นามสกุล']).localeCompare(b['ชื่อ-นามสกุล'], 'th'),
+      cols: [{ k: 'ชื่อ-นามสกุล', f: r => `<b>${esc(r['ชื่อ-นามสกุล'])}</b>` }, { k: 'เบอร์ติดต่อ' }, { k: 'เลขใบขับขี่' }, { k: 'ประเภทใบขับขี่' }, { k: 'วันหมดอายุ', f: exp, x: r => r['วันหมดอายุ'] },
+        { k: 'ทริป', l: 'ทริปทั้งหมด', n: 1, f: r => T('usage').filter(u => u['พนักงานขับรถ'] === r['ชื่อ-นามสกุล']).length }, { k: 'สถานะ', f: r => badge(r['สถานะ']) }],
+      fields: [{ k: 'ชื่อ-นามสกุล', req: 1 }, { k: 'เบอร์ติดต่อ', type: 'tel' }, { k: 'เลขใบขับขี่', req: 1 },
+        { k: 'ประเภทใบขับขี่', list: ['ส่วนบุคคล 5 ปี', 'ท.1', 'ท.2 (ทุกประเภท)', 'ท.3 (รถบรรทุก)', 'ท.4'] }, { k: 'วันหมดอายุ', type: 'date', req: 1, hint: 'ระบบแจ้งเตือนล่วงหน้า ' + al + ' วัน' },
+        { k: 'หน่วยงาน', type: 'select', options: O.depts }, { k: 'สถานะ', type: 'select', options: ['ปฏิบัติงาน', 'ลา', 'พ้นสภาพ'], def: 'ปฏิบัติงาน', req: 1 }, { k: 'หมายเหตุ' }]
+    })]);
+};
+
+/* ---------- 11. ผู้ใช้งาน ---------- */
+PAGES.users = () => compose([`<div class="card" style="margin-bottom:16px"><div class="grid g3">
+  <div><b>👑 Admin</b><div class="small muted">จัดการได้ทุกอย่าง รวมถึงรถ น้ำมัน คลังอุปกรณ์ ผู้ใช้ และตั้งค่า</div></div>
+  <div><b>🧑‍💼 Manager</b><div class="small muted">อนุมัติจองรถ รับเรื่อง/ส่งมอบ/รับคืนอุปกรณ์ บันทึกซ่อมบำรุง ดูรายงาน</div></div>
+  <div><b>🙋 User</b><div class="small muted">บันทึกออกรถ-คืนรถ จองรถ ขอยืมอุปกรณ์ ตรวจสภาพรถ</div></div></div></div>`,
+  crud({
+    id: 'usr', table: 'users', title: 'บัญชีผู้ใช้งาน', formTitle: 'ผู้ใช้งาน', filterKey: 'บทบาท', canAdd: true, canEdit: true, canDel: true, addText: 'เพิ่มผู้ใช้',
+    cols: [{ k: 'ชื่อผู้ใช้', f: r => `<b>${esc(r['ชื่อผู้ใช้'])}</b>` }, { k: 'ชื่อ-นามสกุล' }, { k: 'ตำแหน่ง' }, { k: 'หน่วยงาน' }, { k: 'บทบาท', f: r => `<span class="badge ${r['บทบาท'] === 'admin' ? 'b-purple' : r['บทบาท'] === 'manager' ? 'b-data' : 'b-muted'}">${esc(r['บทบาท'])}</span>` },
+      { k: 'เข้าระบบล่าสุด', f: r => r['เข้าระบบล่าสุด'] ? thDate(r['เข้าระบบล่าสุด']) : '-' }, { k: 'สถานะ', f: r => badge(r['สถานะ']) }],
+    exportCols: ['รหัส', 'ชื่อผู้ใช้', 'ชื่อ-นามสกุล', 'ตำแหน่ง', 'หน่วยงาน', 'เบอร์ติดต่อ', 'อีเมล', 'บทบาท', 'สถานะ', 'เข้าระบบล่าสุด'].map(k => ({ k })),
+    fields: [{ k: 'ชื่อผู้ใช้', req: 1, hint: 'ใช้เข้าสู่ระบบ (ภาษาอังกฤษ)' }, { k: 'ชื่อ-นามสกุล', req: 1 }, { k: 'ตำแหน่ง' }, { k: 'หน่วยงาน', type: 'select', options: O.depts },
+      { k: 'เบอร์ติดต่อ', type: 'tel' }, { k: 'อีเมล', type: 'email' },
+      { k: 'บทบาท', type: 'select', options: [{ v: 'user', l: 'User – ผู้ใช้งาน' }, { v: 'manager', l: 'Manager – หัวหน้า/ผู้อนุมัติ' }, { v: 'admin', l: 'Admin – ผู้ดูแลระบบ' }], def: 'user', req: 1 },
+      { k: 'สถานะ', type: 'select', options: ['ใช้งาน', 'ปิดใช้งาน'], def: 'ใช้งาน', req: 1 },
+      { k: 'รหัสผ่าน', type: 'password', full: 1, hint: 'อย่างน้อย 8 ตัวอักษร · ตอนแก้ไขเว้นว่างไว้ถ้าไม่ต้องการเปลี่ยน' }]
+  })]);
+
+/* ---------- 12. หน่วยงาน ---------- */
+PAGES.departments = () => compose([crud({
+  id: 'dep', table: 'departments', title: 'หน่วยงาน (กอง/ฝ่าย)', formTitle: 'หน่วยงาน', canAdd: isAdm(), canEdit: isAdm(), canDel: isAdm(), addText: 'เพิ่มหน่วยงาน', sort: false,
+  cols: [{ k: 'ชื่อหน่วยงาน', f: r => `<b>${esc(r['ชื่อหน่วยงาน'])}</b>` }, { k: 'หัวหน้า' }, { k: 'เบอร์โทร' }, { k: 'จำนวนเจ้าหน้าที่', n: 1 },
+    { k: 'รถ', l: 'รถในสังกัด', n: 1, f: r => T('vehicles').filter(v => v['หน่วยงาน'] === r['ชื่อหน่วยงาน']).length }],
+  fields: [{ k: 'ชื่อหน่วยงาน', req: 1, full: 1 }, { k: 'หัวหน้า' }, { k: 'เบอร์โทร', type: 'tel' }, { k: 'จำนวนเจ้าหน้าที่', type: 'number', min: 0 }]
+})]);
+
+/* ---------- 13. รายงานสรุป ---------- */
+PAGES.reports = () => {
+  const r = S.ui.rep = S.ui.rep || { mode: 'm', d: today() };
+  const key = r.mode === 'd' ? r.d : r.mode === 'm' ? r.d.slice(0, 7) : r.d.slice(0, 4);
+  const inP = s => String(s || '').startsWith(key);
+  const label = r.mode === 'd' ? 'วันที่ ' + thDate(r.d) : r.mode === 'm' ? TH_MF[N(r.d.slice(5, 7)) - 1] + ' ' + (N(r.d.slice(0, 4)) + 543) : 'ปี พ.ศ. ' + (N(r.d.slice(0, 4)) + 543);
+  const U = T('usage').filter(x => inP(x['วันที่ออก'])), F = T('fuel').filter(x => inP(x['วันที่'])), M = T('maintenance').filter(x => inP(x['วันที่'])), B = T('borrowing').filter(x => inP(x['วันที่ขอยืม']));
+  const rows = T('vehicles').map(v => {
+    const p = v['ทะเบียน'], u = U.filter(x => x['ทะเบียน'] === p), f = F.filter(x => x['ทะเบียน'] === p), m = M.filter(x => x['ทะเบียน'] === p);
+    const fuelB = f.reduce((s, x) => s + N(x['จำนวนเงิน']), 0), mB = m.reduce((s, x) => s + N(x['จำนวนเงิน']), 0), km = u.reduce((s, x) => s + N(x['ระยะทาง(กม.)']), 0), lit = f.reduce((s, x) => s + N(x['จำนวนลิตร']), 0);
+    return { 'ทะเบียน': p, 'ประเภท': v['ประเภท'], 'จำนวนทริป': u.length, 'ระยะทาง(กม.)': km, 'น้ำมัน(ลิตร)': lit, 'ค่าน้ำมัน(บาท)': fuelB, 'ค่าซ่อมบำรุง(บาท)': mB, 'รวม(บาท)': fuelB + mB, 'บาท/กม.': km ? Math.round((fuelB + mB) / km * 100) / 100 : '' };
+  });
+  const sum = k => rows.reduce((s, x) => s + N(x[k]), 0);
+  const cols = ['ทะเบียน', 'ประเภท', 'จำนวนทริป', 'ระยะทาง(กม.)', 'น้ำมัน(ลิตร)', 'ค่าน้ำมัน(บาท)', 'ค่าซ่อมบำรุง(บาท)', 'รวม(บาท)', 'บาท/กม.'];
+  const html = `<div class="card"><div class="card-head"><h2>รายงานสรุป · ${esc(label)}</h2><span style="flex:1"></span>
+      <div class="seg"><button class="${r.mode === 'd' ? 'on' : ''}" data-rm="d">รายวัน</button><button class="${r.mode === 'm' ? 'on' : ''}" data-rm="m">รายเดือน</button><button class="${r.mode === 'y' ? 'on' : ''}" data-rm="y">รายปี</button></div>
+      <input type="${r.mode === 'd' ? 'date' : r.mode === 'm' ? 'month' : 'number'}" id="repD" value="${r.mode === 'd' ? r.d : r.mode === 'm' ? r.d.slice(0, 7) : r.d.slice(0, 4)}" style="border:1px solid var(--line-mid);border-radius:12px;padding:6px 10px;width:${r.mode === 'y' ? '100px' : 'auto'}">
+      <button class="btn sm" id="repX">⬇ Excel</button><button class="btn sm" id="repC">⬇ CSV</button><button class="btn sm" onclick="window.print()">🖨 พิมพ์</button></div>
+    <div class="grid g4" style="margin-bottom:16px">
+      <div class="kpi" style="background:var(--card-2)"><div class="lbl">ทริปการใช้รถ</div><div class="val">${U.length}</div><div class="sub">${fmtN(sum('ระยะทาง(กม.)'))} กม.</div></div>
+      <div class="kpi" style="background:var(--card-2)"><div class="lbl">ค่าน้ำมัน</div><div class="val">${baht(sum('ค่าน้ำมัน(บาท)'))}</div><div class="sub">${fmtN(sum('น้ำมัน(ลิตร)'), 1)} ลิตร</div></div>
+      <div class="kpi" style="background:var(--card-2)"><div class="lbl">ค่าซ่อมบำรุง</div><div class="val">${baht(sum('ค่าซ่อมบำรุง(บาท)'))}</div><div class="sub">${M.length} รายการ</div></div>
+      <div class="kpi" style="background:var(--card-2)"><div class="lbl">คำขอยืมอุปกรณ์</div><div class="val">${B.length}</div><div class="sub">คืนแล้ว ${B.filter(b => b['สถานะ'] === 'คืนเสร็จสิ้น').length}</div></div></div>
+    <h2>ค่าใช้จ่ายแยกตามรถแต่ละคัน</h2>
+    <div class="tbl-wrap"><table class="rsp"><thead><tr>${cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>
+    ${rows.map(x => `<tr>${cols.map(c => `<td data-l="${esc(c)}" class="${typeof x[c] === 'number' ? 'num' : ''}">${c === 'ทะเบียน' ? '<b>' + esc(x[c]) + '</b>' : typeof x[c] === 'number' ? fmtN(x[c], c.includes('ลิตร') || c === 'บาท/กม.' ? 2 : 0) : esc(x[c])}</td>`).join('')}</tr>`).join('')}
+    <tr style="font-weight:700"><td data-l="">รวม</td><td></td>${cols.slice(2).map(c => `<td data-l="${esc(c)}" class="num">${c === 'บาท/กม.' ? (sum('ระยะทาง(กม.)') ? fmtN(sum('รวม(บาท)') / sum('ระยะทาง(กม.)'), 2) : '-') : fmtN(sum(c), c.includes('ลิตร') ? 2 : 0)}</td>`).join('')}</tr>
+    </tbody></table></div></div>
+    <div class="card"><h2>อุปกรณ์ที่ถูกยืมบ่อย</h2>${(() => { const c = {}; T('borrowing').filter(x => inP(x['วันที่ขอยืม'])).forEach(b => c[b['ชื่ออุปกรณ์']] = (c[b['ชื่ออุปกรณ์']] || 0) + 1); const e = Object.entries(c).sort((a, b) => b[1] - a[1]); const mx = e[0] ? e[0][1] : 1; return e.length ? e.map(([k, v]) => `<div style="display:flex;gap:12px;align-items:center;margin:6px 0"><div style="width:220px" class="small">${esc(k)}</div><div class="bar" style="flex:1"><i style="width:${v / mx * 100}%"></i></div><b class="small">${v}</b></div>`).join('') : '<div class="empty">ไม่มีข้อมูลในช่วงนี้</div>'; })()}</div>`;
+  return { html, bind: root => {
+    root.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { r.mode = b.dataset.rm; render(); });
+    $('#repD').onchange = e => { const v = e.target.value; if (!v) return; r.d = r.mode === 'y' ? v + '-01-01' : r.mode === 'm' ? v + '-01' : v; render(); };
+    const ex = t => exportRows(rows, cols.map(k => ({ k })), 'รายงาน_' + key, t);
+    $('#repX').onclick = () => ex('xlsx'); $('#repC').onclick = () => ex('csv');
+  } };
+};
+
+/* ---------- 14. ประวัติแจ้งเตือน ---------- */
+PAGES.notifications = () => compose([crud({
+  id: 'nt', table: 'notifications', title: 'ประวัติการแจ้งเตือนที่ส่งออก', filterKey: 'สถานะการส่ง', canDel: isAdm(),
+  sort: (a, b) => String(b['วันเวลา']).localeCompare(a['วันเวลา']),
+  cols: [{ k: 'วันเวลา', f: r => thDate(r['วันเวลา']) }, { k: 'ประเภท' }, { k: 'หัวข้อ' }, { k: 'ช่องทาง' }, { k: 'สถานะการส่ง', l: 'ผลการส่ง', f: r => badge(r['สถานะการส่ง']) }, { k: 'หมายเหตุ', f: r => `<span class="small muted">${esc(r['หมายเหตุ'])}</span>` }]
+})]);
+
+/* ---------- 15. Audit log ---------- */
+PAGES.audit = () => compose([crud({
+  id: 'aud', table: 'audit', title: 'ประวัติการใช้งานระบบ (Audit Log)', filterKey: 'บทบาท',
+  sort: (a, b) => String(b['วันเวลา']).localeCompare(a['วันเวลา']),
+  cols: [{ k: 'วันเวลา', f: r => `<span class="num">${thDate(r['วันเวลา'])}</span>` }, { k: 'ผู้ใช้', f: r => `<b>${esc(r['ผู้ใช้'])}</b>` }, { k: 'บทบาท' }, { k: 'การดำเนินการ' }, { k: 'รายละเอียด', f: r => `<span class="small">${esc(r['รายละเอียด'])}</span>` }]
+})]);
+
+/* ---------- 16. ตั้งค่าระบบ ---------- */
+PAGES.settings = () => {
+  const ST = T('settings');
+  const html = `<div class="grid g2">
+    <div class="card"><h2>⚙️ ค่าระบบ</h2><form id="stForm" class="form" style="grid-template-columns:1fr">
+      ${ST.map(s => `<div class="f"><label>${esc(s['คำอธิบาย'] || s.Key)}</label>${s.Key === 'LINE_NOTIFY_ON' ? `<select name="${esc(s.Key)}"><option value="true"${s.Value === 'true' ? ' selected' : ''}>เปิด</option><option value="false"${s.Value !== 'true' ? ' selected' : ''}>ปิด</option></select>` : `<input name="${esc(s.Key)}" value="${esc(s.Value)}">`}<div class="hint">${esc(s.Key)}</div></div>`).join('')}
+      <button class="btn pri" type="submit">บันทึกค่าระบบ</button></form></div>
+    <div>
+      <div class="card"><h2>💬 LINE Official Account (Messaging API)</h2>
+        <div class="small muted" style="margin-bottom:12px">สถานะ: <b id="lineSt">กำลังโหลด…</b><br>Token และ Group ID ถูกเก็บใน Script Properties ไม่แสดงในชีต</div>
+        <form id="lineForm" class="form" style="grid-template-columns:1fr">
+          <div class="f"><label>Channel access token (long-lived)</label><input name="tok" type="password" placeholder="วางโทเคนใหม่ (เว้นว่าง = ใช้ค่าเดิม)" autocomplete="off"><div class="hint" id="tokHint"></div></div>
+          <div class="f"><label>Group ID / User ID ปลายทาง</label><input name="tgt" placeholder="Cxxxxxxxx… (กลุ่ม) หรือ Uxxxxxxxx… (บุคคล)"></div>
+          <div class="btns"><button class="btn pri" type="submit">บันทึก LINE</button><button class="btn" type="button" id="lineTest">ส่งข้อความทดสอบ</button></div></form></div>
+      <div class="card"><h2>⏰ แจ้งเตือนอัตโนมัติรายวัน</h2><div class="small muted">ทุกวัน 08:00 น. ระบบจะตรวจอุปกรณ์เลยกำหนดคืน (เปลี่ยนสถานะเป็น "ครบกำหนดคืน") และใบขับขี่ใกล้หมดอายุ แล้วแจ้งเข้า LINE</div>
+        <div class="small" style="margin:8px 0">สถานะ: <b id="trgSt">…</b></div>
+        <div class="btns"><button class="btn" id="trgBtn">ติดตั้ง/รีเซ็ตตัวตั้งเวลา</button><button class="btn" id="runChk">ตรวจตอนนี้</button></div></div>
+      <div class="card"><h2>🗂 ฐานข้อมูล Google Sheet</h2><div id="ssInfo" class="small muted">กำลังโหลด…</div></div>
+    </div></div>`;
+  return { html, bind: async () => {
+    $('#stForm').onsubmit = async e => { e.preventDefault(); const v = {}; new FormData(e.target).forEach((x, k) => v[k] = x); try { await call('settingsSave', { values: v }); toast('บันทึกแล้ว'); await reload(true); } catch (er) { toast(er.message, true); } };
+    $('#lineForm').onsubmit = async e => { e.preventDefault(); const f = e.target; try { await call('settingsSave', { lineToken: f.tok.value, lineTarget: f.tgt.value }); f.tok.value = ''; toast('บันทึกการตั้งค่า LINE แล้ว'); loadInfo(); } catch (er) { toast(er.message, true); } };
+    $('#lineTest').onclick = async () => { try { await call('lineTest'); toast('ส่งข้อความทดสอบสำเร็จ ✔'); } catch (e) { toast(e.message, true); } };
+    $('#trgBtn').onclick = async () => { try { await call('installTriggers'); toast('ติดตั้งตัวตั้งเวลาแล้ว'); loadInfo(); } catch (e) { toast(e.message, true); } };
+    $('#runChk').onclick = async () => { try { const r = await call('runDailyCheck'); toast('ตรวจแล้ว: เลยกำหนด ' + r.overdue + ' · ใบขับขี่ ' + r.license); await reload(true); } catch (e) { toast(e.message, true); } };
+    const loadInfo = async () => {
+      try {
+        const i = await call('settingsInfo', {}, true);
+        $('#lineSt').textContent = i.lineToken && i.lineTarget ? 'ตั้งค่าแล้ว ✔' : 'ยังไม่ได้ตั้งค่า';
+        $('#tokHint').textContent = i.lineToken ? 'โทเคนปัจจุบัน ' + i.lineToken : 'ยังไม่มีโทเคน';
+        $('#lineForm').tgt.value = i.lineTarget;
+        $('#trgSt').textContent = i.triggers.includes('dailyCheck') ? 'ติดตั้งแล้ว ✔' : 'ยังไม่ได้ติดตั้ง';
+        $('#ssInfo').innerHTML = `<a href="${esc(i.url)}" target="_blank" rel="noopener">${esc(i.name)} ↗</a><div class="list" style="margin-top:8px">${i.sheets.map(s => `<div class="li" style="padding:4px 0"><span class="t">${esc(s.name)}</span><span class="num">${s.rows} แถว</span></div>`).join('')}</div>`;
+      } catch (e) { $('#ssInfo').textContent = e.message; }
+    };
+    loadInfo();
+  } };
+};
+
+/* =====================================================================
+   App lifecycle
+   ===================================================================== */
+async function reload(keepPage) {
+  try {
+    const d = await call('init', {}, !!keepPage);
+    S.T = d.tables; S.user = d.user; S.flow = d.flow; S.inspect = d.inspect;
+    const name = setting('SYSTEM_NAME'), org = setting('ORG_SHORT') || setting('ORG_NAME');
+    $('#sbName').textContent = name || 'ระบบยานพาหนะ'; $('#sbOrg').textContent = org;
+    document.title = (name || 'ระบบยานพาหนะ') + ' · ' + org;
+    $('#uName').textContent = S.user.name; $('#uRole').textContent = ROLE_TH[S.user.role] || S.user.role;
+    $('#av').textContent = (S.user.name || '?').slice(0, 1);
+    $('#liveTxt').textContent = 'อัปเดต ' + nowTime() + ' น.';
+    render();
+  } catch (e) { toast(e.message, true); }
+}
+function showApp() { $('#login').classList.add('hidden'); $('#app').classList.remove('hidden'); }
+function showLogin() { $('#app').classList.add('hidden'); $('#login').classList.remove('hidden'); setTimeout(() => $('#lu').focus(), 50); }
+$('#loginForm').addEventListener('submit', async e => {
+  e.preventDefault(); $('#loginErr').textContent = ''; $('#loginBtn').disabled = true; $('#loginBtn').textContent = 'กำลังตรวจสอบ…';
+  try {
+    const r = await gs('login', $('#lu').value, $('#lp').value);
+    if (!r.ok) { $('#loginErr').textContent = r.msg; return; }
+    S.token = r.token; store.set('vms_token', r.token); $('#lp').value = '';
+    showApp(); S.page = (location.hash || '').slice(1) || 'dashboard'; await reload();
+    toast('ยินดีต้อนรับ ' + r.user.name);
+  } catch (er) { $('#loginErr').textContent = er.message; }
+  finally { $('#loginBtn').disabled = false; $('#loginBtn').textContent = 'เข้าสู่ระบบ →'; }
+});
+function doLogoutLocal() { S.token = ''; store.del('vms_token'); showLogin(); }
+async function logout() {
+  if (!await confirmBox('ออกจากระบบ?', 'ออกจากระบบ')) return;
+  try { await call('logout', {}, true); } catch (e) { /* ignore */ }
+  document.querySelectorAll('.sheet,.scrim').forEach(x => x.remove());
+  doLogoutLocal();
+}
+function changePw() {
+  document.querySelectorAll('.sheet,.scrim.sh').forEach(x => x.remove());
+  formOpen({ title: 'เปลี่ยนรหัสผ่าน', saveText: 'เปลี่ยนรหัสผ่าน',
+    fields: [{ k: 'old', label: 'รหัสผ่านเดิม', type: 'password', req: 1, full: 1 }, { k: 'n1', label: 'รหัสผ่านใหม่ (อย่างน้อย 8 ตัว)', type: 'password', req: 1, full: 1 }, { k: 'n2', label: 'ยืนยันรหัสผ่านใหม่', type: 'password', req: 1, full: 1 }],
+    onSave: async (d, close) => { if (d.n1 !== d.n2) throw new Error('รหัสผ่านใหม่ไม่ตรงกัน'); await call('changePassword', { oldPw: d.old, newPw: d.n1 }); close(); toast('เปลี่ยนรหัสผ่านแล้ว'); } });
+}
+window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (S.user && h && h !== S.page) go(h); });
+
+(async function boot() {
+  await window.__demoBoot();
+  if (S.token) { showApp(); S.page = (location.hash || '').slice(1) || 'dashboard'; await reload(); if (!S.user) doLogoutLocal(); }
+  else showLogin();
+})();
+</script>
+</body>
+</html>
